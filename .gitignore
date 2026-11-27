@@ -1,0 +1,26 @@
+# Environment & secrets
+.env
+backend/.env
+frontend/.env.local
+backend/.local_audio_key
+backend/.local_jwt_secret
+*.local_*
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+*.db
+*.sqlite3
+
+# Encrypted audio & temp
+backend/encrypted_audio/
+*.enc
+
+# Node / Next.js
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/next-env.d.ts
+*.tsbuildinfo

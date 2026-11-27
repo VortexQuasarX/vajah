@@ -1,0 +1,26 @@
+@import "tailwindcss";
+
+:root {
+  --bg-warm: #faf7f2;
+  --card-bg: #ffffff;
+  --ink-primary: #1e293b;
+  --ink-muted: #64748b;
+  --sage: #15803d;
+  --sage-soft: #dcfce7;
+}
+
+body {
+  background-color: var(--bg-warm);
+  color: var(--ink-primary);
+  font-family: var(--font-sans), var(--font-tamil), system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+@media print {
+  body {
+    background: #ffffff;
+  }
+  .no-print {
+    display: none !important;
+  }
+}

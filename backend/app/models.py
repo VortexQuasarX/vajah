@@ -1,0 +1,139 @@
+import uuid
+from datetime import datetime, timezone
+from sqlalchemy import (
+    Boolean,
+    Column,
+    DateTime,
+    Float,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+)
+from sqlalchemy.orm import relationship
+
+from app.database import Base
+
+
+def _uuid() -> str:
+    return str(uuid.uuid4())
+
+
+def _utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(String, primary_key=True, default=_uuid)
+    username = Column(String, unique=True, nullable=False, index=True)
+    password_hash = Column(String, nullable=False)
+    role = Column(String, nullable=False)  # 'asha' | 'doctor'
+    full_name = Column(String, nullable=False)
+    district = Column(String, nullable=False, default="Rohtak")
+    created_at = Column(DateTime, default=_utcnow)
+
+
+class Case(Base):
+    __tablename__ = "cases"
+
+    id = Column(String, primary_key=True, default=_uuid)
+    created_by = Column(String, ForeignKey("users.id"), nullable=False)
+    entry_mode = Column(String, nullable=False, default="asha")  # 'asha' | 'family'
+    language_code = Column(String, nullable=False, default="ta-IN")  # 'ta-IN' | 'tanglish' | 'en-IN'
+    deceased_name = Column(String, nullable=True)
+    age_years = Column(Integer, nullable=False)
+    sex = Column(String, nullable=False)  # 'female' | 'male' | 'other'
+    respondent_relation = Column(String, nullable=False, default="family_member")
+    respondent_present_at_death = Column(Boolean, nullable=True)
+    consent_given = Column(Boolean, nullable=False, default=False)
+    consent_audio_path = Column(String, nullable=True)
+    status = Column(String, nullable=False, default="in_progress")
+    sensitivity_flag = Column(String, nullable=False, default="none")
+    death_over_one_year = Column(Boolean, nullable=False, default=False)
+    readback_summary_hi = Column(Text, nullable=True)
+    readback_confirmed = Column(Boolean, nullable=False, default=False)
+    created_at = Column(DateTime, default=_utcnow)
+    updated_at = Column(DateTime, default=_utcnow, onupdate=_utcnow)
+
+    turns = relationship("InterviewTurn", back_populates="case", cascade="all, delete-orphan")
+    who_answers = relationship("WhoAnswer", back_populates="case", cascade="all, delete-orphan")
+    cause_assessment = relationship("CauseAssessment", back_populates="case", uselist=False, cascade="all, delete-orphan")
+    benefit_claims = relationship("BenefitClaim", back_populates="case", cascade="all, delete-orphan")
+
+
+class InterviewTurn(Base):
+    __tablename__ = "interview_turns"
+
+    id = Column(String, primary_key=True, default=_uuid)
+    case_id = Column(String, ForeignKey("cases.id"), nullable=False, index=True)
+    turn_index = Column(Integer, nullable=False)
+    speaker = Column(String, nullable=False)  # 'vajah' | 'family'
+    who_question_id = Column(String, nullable=True)
+    prompt_text_hi = Column(Text, nullable=True)
+    transcript_text = Column(Text, nullable=True)
+    stt_provider = Column(String, nullable=True)  # 'sarvam' | 'whisper' | 'manual'
+    audio_enc_path = Column(String, nullable=True)
+    confidence = Column(Float, nullable=True)
+    is_unclear = Column(Boolean, nullable=False, default=False)
+    created_at = Column(DateTime, default=_utcnow)
+
+    case = relationship("Case", back_populates="turns")
+
+
+class WhoAnswer(Base):
+    __tablename__ = "who_answers"
+    __table_args__ = (UniqueConstraint("case_id", "who_question_id", name="uq_case_who_q"),)
+
+    id = Column(String, primary_key=True, default=_uuid)
+    case_id = Column(String, ForeignKey("cases.id"), nullable=False, index=True)
+    who_question_id = Column(String, nullable=False)
+    question_label = Column(String, nullable=False)
+    raw_value = Column(Text, nullable=True)
+    normalized_value = Column(String, nullable=True)  # 'Y' | 'N' | 'DK' | duration/text
+    confidence = Column(Float, nullable=False, default=0.0)
+    followup_count = Column(Integer, nullable=False, default=0)
+    evidence_turn_id = Column(String, ForeignKey("interview_turns.id"), nullable=True)
+    status = Column(String, nullable=False, default="pending")  # 'pending' | 'answered' | 'skipped'
+    updated_at = Column(DateTime, default=_utcnow, onupdate=_utcnow)
+
+    case = relationship("Case", back_populates="who_answers")
+
+
+class CauseAssessment(Base):
+    __tablename__ = "cause_assessments"
+
+    id = Column(String, primary_key=True, default=_uuid)
+    case_id = Column(String, ForeignKey("cases.id"), unique=True, nullable=False)
+    interva_top3_json = Column(Text, nullable=False, default="[]")
+    gemini_top3_json = Column(Text, nullable=False, default="[]")
+    evidence_lines_json = Column(Text, nullable=False, default="[]")
+    disagreement_flag = Column(Boolean, nullable=False, default=False)
+    engine_mode = Column(String, nullable=False, default="fallback")
+    final_cause = Column(String, nullable=True)
+    final_icd10 = Column(String, nullable=True)
+    doctor_override_note = Column(Text, nullable=True)
+    signed_by = Column(String, ForeignKey("users.id"), nullable=True)
+    signed_at = Column(DateTime, nullable=True)
+
+    case = relationship("Case", back_populates="cause_assessment")
+
+
+class BenefitClaim(Base):
+    __tablename__ = "benefit_claims"
+
+    id = Column(String, primary_key=True, default=_uuid)
+    case_id = Column(String, ForeignKey("cases.id"), nullable=False, index=True)
+    scheme_code = Column(String, nullable=False)  # 'NFBS' | 'PMJJBY' | 'PMSBY' | 'WIDOW_PENSION'
+    scheme_name = Column(String, nullable=False)
+    amount_inr = Column(Integer, nullable=False, default=0)
+    eligibility_status = Column(String, nullable=False, default="needs_verification")
+    eligibility_reason = Column(Text, nullable=True)
+    prefilled_form_json = Column(Text, nullable=False, default="{}")
+    required_docs_json = Column(Text, nullable=False, default="[]")
+    claim_status = Column(String, nullable=False, default="drafted")  # 'drafted' | 'submitted' | 'paid'
+    updated_at = Column(DateTime, default=_utcnow, onupdate=_utcnow)
+
+    case = relationship("Case", back_populates="benefit_claims")

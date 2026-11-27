@@ -1,0 +1,235 @@
+import {
+  BenefitClaim,
+  CaseItem,
+  CauseCard,
+  ChecklistDoc,
+  HealthStatus,
+  InterviewTurnResponse,
+  PilotMetrics,
+  ReadbackResponse,
+  User,
+} from "./types";
+
+const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8001";
+
+function getToken(): string | null {
+  if (typeof window === "undefined") return null;
+  return localStorage.getItem("vajah_token");
+}
+
+export function saveAuth(token: string, user: User) {
+  localStorage.setItem("vajah_token", token);
+  localStorage.setItem("vajah_user", JSON.stringify(user));
+}
+
+export function getStoredUser(): User | null {
+  if (typeof window === "undefined") return null;
+  const raw = localStorage.getItem("vajah_user");
+  return raw ? (JSON.parse(raw) as User) : null;
+}
+
+export function clearAuth() {
+  localStorage.removeItem("vajah_token");
+  localStorage.removeItem("vajah_user");
+}
+
+async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const token = getToken();
+  const headers = new Headers(init.headers || {});
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+  if (!(init.body instanceof FormData) && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+  const res = await fetch(`${API_BASE}${path}`, { ...init, headers });
+  if (res.status === 401 && path !== "/api/auth/login") {
+    clearAuth();
+    throw new Error("Session expired. Please sign in again.");
+  }
+  if (!res.ok) {
+    let msg = `HTTP ${res.status}`;
+    try {
+      const parsed = await res.json();
+      if (parsed?.detail) msg = String(parsed.detail);
+    } catch {
+      const txt = await res.text();
+      if (txt) msg = txt;
+    }
+    throw new Error(msg);
+  }
+  return res.json() as Promise<T>;
+}
+
+export async function login(username: string, password: string) {
+  const data = await apiFetch<{ access_token: string; user: User }>("/api/auth/login", {
+    method: "POST",
+    body: JSON.stringify({ username, password }),
+  });
+  saveAuth(data.access_token, data.user);
+  return data;
+}
+
+export function listCases(): Promise<CaseItem[]> {
+  return apiFetch<CaseItem[]>("/api/cases");
+}
+
+export function getPilotMetrics(): Promise<PilotMetrics> {
+  return apiFetch<PilotMetrics>("/api/cases/metrics/summary");
+}
+
+export async function getHealthStatus(): Promise<HealthStatus | null> {
+  try {
+    const res = await fetch(`${API_BASE}/api/health`);
+    if (!res.ok) return null;
+    return (await res.json()) as HealthStatus;
+  } catch {
+    return null;
+  }
+}
+
+export function createCase(payload: {
+  entry_mode: "asha" | "family";
+  language_code: "ta-IN" | "tanglish" | "en-IN";
+  deceased_name?: string;
+  age_years: number;
+  sex: "female" | "male" | "other";
+  respondent_relation: string;
+  respondent_present_at_death: boolean;
+  consent_given: boolean;
+}): Promise<CaseItem> {
+  return apiFetch<CaseItem>("/api/cases", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function getCase(caseId: string): Promise<CaseItem> {
+  return apiFetch<CaseItem>(`/api/cases/${caseId}`);
+}
+
+export function updateCaseStatus(caseId: string, status: "in_progress" | "paused" | "stopped") {
+  return apiFetch<CaseItem>(`/api/cases/${caseId}/status`, {
+    method: "PATCH",
+    body: JSON.stringify({ status }),
+  });
+}
+
+export function purgeCaseAudio(caseId: string): Promise<{ case_id: string; deleted_files: number }> {
+  return apiFetch<{ case_id: string; deleted_files: number }>(`/api/cases/${caseId}/audio`, {
+    method: "DELETE",
+  });
+}
+
+export function startInterview(caseId: string): Promise<InterviewTurnResponse> {
+  return apiFetch<InterviewTurnResponse>(`/api/interview/${caseId}/start`, {
+    method: "POST",
+  });
+}
+
+export function sendInterviewTurn(
+  caseId: string,
+  params: {
+    audioBlob?: Blob;
+    textInput?: string;
+    currentQuestionId?: string | null;
+    silenceDetected?: boolean;
+  }
+): Promise<InterviewTurnResponse> {
+  const form = new FormData();
+  if (params.audioBlob) form.append("audio_file", params.audioBlob, "recording.webm");
+  if (params.textInput) form.append("text_input", params.textInput);
+  if (params.currentQuestionId) form.append("current_question_id", params.currentQuestionId);
+  if (params.silenceDetected) form.append("silence_detected", "true");
+
+  return apiFetch<InterviewTurnResponse>(`/api/interview/${caseId}/turn`, {
+    method: "POST",
+    body: form,
+  });
+}
+
+export function fetchReadback(caseId: string): Promise<ReadbackResponse> {
+  return apiFetch<ReadbackResponse>(`/api/cases/${caseId}/readback`, {
+    method: "POST",
+  });
+}
+
+export function confirmOrCorrectReadback(
+  caseId: string,
+  params: { confirmed?: boolean; correctionText?: string; correctionAudio?: Blob }
+): Promise<ReadbackResponse> {
+  const form = new FormData();
+  if (params.confirmed) form.append("confirmed", "true");
+  if (params.correctionText) form.append("correction_text", params.correctionText);
+  if (params.correctionAudio) form.append("correction_audio", params.correctionAudio, "correction.webm");
+  return apiFetch<ReadbackResponse>(`/api/cases/${caseId}/readback/confirm`, {
+    method: "POST",
+    body: form,
+  });
+}
+
+export function computeCauseCard(caseId: string): Promise<CauseCard> {
+  return apiFetch<CauseCard>(`/api/cases/${caseId}/cause/compute`, {
+    method: "POST",
+  });
+}
+
+export function getCauseCard(caseId: string): Promise<CauseCard> {
+  return apiFetch<CauseCard>(`/api/cases/${caseId}/cause`);
+}
+
+export function signCauseCard(
+  caseId: string,
+  payload: { final_cause: string; final_icd10: string; doctor_override_note?: string }
+): Promise<CauseCard> {
+  return apiFetch<CauseCard>(`/api/cases/${caseId}/cause/sign`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function listClaims(caseId: string): Promise<BenefitClaim[]> {
+  return apiFetch<BenefitClaim[]>(`/api/claims/${caseId}`);
+}
+
+export function assessClaims(
+  caseId: string,
+  payload: {
+    is_main_earner: boolean;
+    has_bpl_card: boolean;
+    has_pmjjby: boolean;
+    has_pmsby: boolean;
+    has_widow: boolean;
+    bank_name?: string;
+  }
+): Promise<BenefitClaim[]> {
+  return apiFetch<BenefitClaim[]>(`/api/claims/${caseId}/assess`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function assessClaimsVoice(
+  caseId: string,
+  params: { audioBlob?: Blob; textInput?: string }
+): Promise<BenefitClaim[]> {
+  const form = new FormData();
+  if (params.audioBlob) form.append("audio_file", params.audioBlob, "benefits.webm");
+  if (params.textInput) form.append("text_input", params.textInput);
+  return apiFetch<BenefitClaim[]>(`/api/claims/${caseId}/assess-voice`, {
+    method: "POST",
+    body: form,
+  });
+}
+
+export function updateClaim(
+  claimId: string,
+  payload: {
+    claim_status?: "drafted" | "submitted" | "paid";
+    required_docs?: ChecklistDoc[];
+    prefilled_form?: Record<string, unknown>;
+  }
+): Promise<BenefitClaim> {
+  return apiFetch<BenefitClaim>(`/api/claims/${claimId}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}

@@ -1,0 +1,53 @@
+from pathlib import Path
+import secrets
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+ROOT_DIR = Path(__file__).resolve().parents[2]
+BACKEND_DIR = Path(__file__).resolve().parents[1]
+
+
+def _resolve_jwt_secret(configured: str) -> str:
+    val = configured.strip()
+    if len(val) >= 32 and val != "change-this-in-production-vajah-secret":
+        return val
+    secret_file = BACKEND_DIR / ".local_jwt_secret"
+    if secret_file.exists():
+        stored = secret_file.read_text(encoding="utf-8").strip()
+        if len(stored) >= 32:
+            return stored
+    generated = secrets.token_urlsafe(48)
+    secret_file.write_text(generated, encoding="utf-8")
+    return generated
+
+
+class Settings(BaseSettings):
+    """Application settings loaded from .env."""
+
+    model_config = SettingsConfigDict(
+        env_file=[str(ROOT_DIR / ".env"), str(BACKEND_DIR / ".env")],
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    sarvam_api_key: str = ""
+    sarvam_stt_model: str = "saaras:v3"
+    sarvam_tts_model: str = "bulbul:v2"
+    sarvam_tts_speaker: str = "anushka"
+
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-2.5-flash"
+
+    openai_api_key: str = ""
+
+    audio_encryption_key: str = ""
+    jwt_secret: str = ""
+    database_url: str = f"sqlite:///{(BACKEND_DIR / 'vajah.db').as_posix()}"
+    cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
+    max_audio_bytes: int = 10 * 1024 * 1024  # 10 MB cap
+
+    encrypted_audio_dir: Path = BACKEND_DIR / "encrypted_audio"
+
+
+settings = Settings()
+settings.jwt_secret = _resolve_jwt_secret(settings.jwt_secret)
+settings.encrypted_audio_dir.mkdir(parents=True, exist_ok=True)
