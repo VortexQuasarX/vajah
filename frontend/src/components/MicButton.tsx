@@ -26,10 +26,18 @@ export default function MicButton({
   const rafRef = useRef<number | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const recognitionRef = useRef<unknown>(null);
+  const recognizedTextRef = useRef<string>("");
 
   const cleanupAudioGraph = () => {
     if (rafRef.current) cancelAnimationFrame(rafRef.current);
     rafRef.current = null;
+    if (recognitionRef.current) {
+      try {
+        (recognitionRef.current as { abort: () => void }).abort();
+      } catch {}
+      recognitionRef.current = null;
+    }
     if (audioCtxRef.current && audioCtxRef.current.state !== "closed") {
       audioCtxRef.current.close().catch(() => {});
     }
@@ -108,10 +116,58 @@ export default function MicButton({
       recorder.onstop = () => {
         cleanupAudioGraph();
         const blob = new Blob(chunksRef.current, { type: "audio/webm" });
-        if (blob.size > 0 && !silenceAutoStopped) {
+        const liveText = recognizedTextRef.current.trim();
+        // If live text was captured from speech recognition, submit text directly!
+        // Otherwise, send raw audio blob for backend Gemini transcription.
+        if (liveText) {
+          onTextSubmit(liveText);
+        } else if (blob.size > 0 && !silenceAutoStopped) {
           onAudioCaptured(blob);
         }
       };
+
+      // Start browser Web Speech API in parallel for instant client-side transcription
+      recognizedTextRef.current = "";
+      const windowWithSpeech = window as unknown as {
+        SpeechRecognition?: new () => {
+          continuous: boolean;
+          interimResults: boolean;
+          lang: string;
+          onresult: (evt: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
+          start: () => void;
+          abort: () => void;
+        };
+        webkitSpeechRecognition?: new () => {
+          continuous: boolean;
+          interimResults: boolean;
+          lang: string;
+          onresult: (evt: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
+          start: () => void;
+          abort: () => void;
+        };
+      };
+      const SpeechRecognition =
+        windowWithSpeech.SpeechRecognition || windowWithSpeech.webkitSpeechRecognition;
+      if (SpeechRecognition) {
+        try {
+          const rec = new SpeechRecognition();
+          rec.continuous = true;
+          rec.interimResults = true;
+          rec.lang = "en-IN";
+          rec.onresult = (evt) => {
+            let full = "";
+            for (let i = 0; i < evt.results.length; ++i) {
+              full += evt.results[i][0].transcript + " ";
+            }
+            recognizedTextRef.current = full.trim();
+            setTextFallback(full.trim());
+          };
+          rec.start();
+          recognitionRef.current = rec;
+        } catch {
+          // Web speech not available or already started
+        }
+      }
 
       recorder.start();
       mediaRecorderRef.current = recorder;

@@ -1,9 +1,11 @@
 export interface User {
   id: string;
   username: string;
-  role: "asha" | "doctor";
+  role: "asha" | "doctor" | "user";
   full_name: string;
   district: string;
+  email?: string | null;
+  professional_id?: string | null;
 }
 
 export interface WhoAnswer {

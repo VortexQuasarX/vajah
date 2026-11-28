@@ -8,14 +8,25 @@ from app.services.dialogue_manager import load_who_questions
 
 
 def seed_default_users(db: Session) -> None:
-    """Seed one ASHA / Health Worker and one Doctor account for v1 if missing."""
+    """Seed one Family/User, one ASHA / Health Worker and one Doctor account for v1 if missing."""
     defaults = [
+        {
+            "username": "user_family",
+            "password": "user123",
+            "role": "user",
+            "full_name": "Meena Sundaram (Family Member)",
+            "district": "Chengalpattu / Pilot",
+            "email": "meena.family@example.com",
+            "professional_id": None,
+        },
         {
             "username": "asha_rohtak",
             "password": "asha123",
             "role": "asha",
             "full_name": "Kalaivani R (Community Health Worker)",
             "district": "Chengalpattu / Pilot",
+            "email": "asha.kalaivani@health.tn.gov.in",
+            "professional_id": "ASHA-TN-CHP-0429",
         },
         {
             "username": "dr_rohtak",
@@ -23,6 +34,8 @@ def seed_default_users(db: Session) -> None:
             "role": "doctor",
             "full_name": "Dr. Karthik Subramanian",
             "district": "Chengalpattu / Pilot",
+            "email": "dr.karthik@health.tn.gov.in",
+            "professional_id": "NMC-TN-2018-84291",
         },
     ]
     for item in defaults:
@@ -35,6 +48,8 @@ def seed_default_users(db: Session) -> None:
                     role=item["role"],
                     full_name=item["full_name"],
                     district=item["district"],
+                    email=item.get("email"),
+                    professional_id=item.get("professional_id"),
                 )
             )
     db.commit()

@@ -3,7 +3,16 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { AlertTriangle, CheckCircle2, FileText, RefreshCw, Stethoscope } from "lucide-react";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  RefreshCw,
+  Stethoscope,
+  Download,
+  ShieldCheck,
+  User,
+  ArrowRight,
+} from "lucide-react";
 import TopNav from "@/components/TopNav";
 import { computeCauseCard, getCase, getCauseCard, getStoredUser, signCauseCard } from "@/lib/api";
 import { CaseItem, CauseCard } from "@/lib/types";
@@ -69,114 +78,141 @@ export default function DoctorCauseCardPage() {
     }
   };
 
-  return (
-    <div className="min-h-screen pb-10">
-      <TopNav title="Doctor Cause Card" backHref="/" />
+  const handlePrintPdf = () => {
+    window.print();
+  };
 
-      <div className="space-y-4 px-4 py-4">
+  const answeredAnswers = caseItem?.who_answers.filter((w) => w.status === "answered") || [];
+
+  return (
+    <div className="min-h-screen pb-12 bg-stone-50/50">
+      <div className="no-print">
+        <TopNav title="Doctor Cause Card" backHref="/" />
+      </div>
+
+      <div className="mx-auto max-w-2xl space-y-4 px-4 py-4 print:p-0 print:max-w-none">
+        {/* Top Header Card */}
+        <div className="flex items-center justify-between no-print rounded-2xl border border-stone-200 bg-white p-4 shadow-xs">
+          <div>
+            <h1 className="text-base font-bold text-slate-900">
+              Doctor Clinical Cause Review
+            </h1>
+            <p className="text-xs text-slate-500">
+              WHO 2022 Verbal Autopsy · InterVA5 & Gemini dual validation
+            </p>
+          </div>
+          <button
+            onClick={handlePrintPdf}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-black transition shadow-xs"
+          >
+            <Download className="h-4 w-4" />
+            <span>Download PDF</span>
+          </button>
+        </div>
+
+        {/* Case Demographics Card */}
         {caseItem && (
-          <div className="rounded-2xl border border-stone-200 bg-white p-4 space-y-2">
+          <div className="rounded-2xl border border-stone-200 bg-white p-4 space-y-3 shadow-xs">
             <div className="flex items-center justify-between">
-              <h2 className="font-semibold text-slate-900">
-                {caseItem.deceased_name || "Family Case"} ({caseItem.age_years}y, {caseItem.sex})
-              </h2>
-              <span className="rounded-full bg-stone-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">
+              <div className="flex items-center gap-2">
+                <User className="h-5 w-5 text-emerald-700" />
+                <h2 className="font-bold text-slate-900">
+                  {caseItem.deceased_name || "Family Case"} ({caseItem.age_years}y, {caseItem.sex})
+                </h2>
+              </div>
+              <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-800 uppercase">
                 {caseItem.status}
               </span>
             </div>
-            {(caseItem.sensitivity_flag !== "none" || caseItem.death_over_one_year) && (
-              <div className="flex flex-wrap gap-1.5 text-[11px]">
-                {caseItem.sensitivity_flag !== "none" && (
-                  <span className="rounded-full bg-rose-50 px-2 py-0.5 font-medium text-rose-800">
-                    Sensitive: {caseItem.sensitivity_flag}
-                  </span>
-                )}
-                {caseItem.death_over_one_year && (
-                  <span className="rounded-full bg-amber-50 px-2 py-0.5 font-medium text-amber-900">
-                    Recall &gt; 1 year
-                  </span>
+
+            <div className="grid grid-cols-2 gap-2 text-xs text-slate-600 border-t border-stone-100 pt-2.5">
+              <p>• <b>Relation:</b> {caseItem.respondent_relation}</p>
+              <p>• <b>Language:</b> {caseItem.language_code}</p>
+              <p>• <b>Present at death:</b> {caseItem.respondent_present_at_death ? "Yes" : "No"}</p>
+              <p>• <b>Spoken Consent:</b> {caseItem.consent_given ? "Confirmed" : "Pending"}</p>
+            </div>
+
+            {/* WHO Answered Symptoms in vertical bullet points */}
+            <div className="border-t border-stone-100 pt-2.5">
+              <p className="text-xs font-bold text-slate-700 mb-1.5 uppercase tracking-wide">
+                Reported Symptoms & Timeline (WHO Verbal Autopsy)
+              </p>
+              <div className="space-y-1 text-xs">
+                {answeredAnswers.length === 0 ? (
+                  <p className="text-slate-400">No answered symptoms recorded.</p>
+                ) : (
+                  answeredAnswers.map((w) => (
+                    <div key={w.who_question_id} className="flex items-start gap-2">
+                      <span className="text-emerald-700 font-bold">•</span>
+                      <span className="font-semibold text-slate-900">{w.question_label}:</span>
+                      <span className="text-slate-700">{w.normalized_value}</span>
+                    </div>
+                  ))
                 )}
               </div>
-            )}
-            <div className="flex flex-wrap gap-1.5">
-              {caseItem.who_answers
-                .filter((w) => w.status === "answered")
-                .map((w) => (
-                  <span
-                    key={w.who_question_id}
-                    className="rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-900"
-                  >
-                    {w.question_label}: {w.normalized_value}
-                  </span>
-                ))}
-            </div>
-            <div className="flex items-center justify-between pt-1">
-              <p className="text-xs text-slate-500">
-                Probable causes only — requires physician sign-off.
-              </p>
-              <Link
-                href={`/cases/${caseId}/claims`}
-                className="text-xs font-semibold text-emerald-700 underline"
-              >
-                Benefits & Claims →
-              </Link>
             </div>
           </div>
         )}
 
-        {card?.disagreement_flag && (
-          <div className="flex items-start gap-2.5 rounded-2xl border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-950">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
-            <div>
-              <p className="font-semibold">Engine Disagreement Flagged</p>
-              <p>InterVA5 and Gemini top probable causes differ. Please review transcript evidence carefully.</p>
-            </div>
-          </div>
-        )}
-
+        {/* Signed Status Banner */}
         {card?.signed_at && (
-          <div className="flex items-start gap-2.5 rounded-2xl border border-emerald-400 bg-emerald-50 p-4 text-sm text-emerald-950">
+          <div className="flex items-start gap-2.5 rounded-2xl border border-emerald-400 bg-emerald-50 p-4 text-xs text-emerald-950 shadow-xs">
             <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700" />
             <div>
-              <p className="font-semibold">
+              <p className="text-sm font-bold">
                 Signed: {card.final_cause} ({card.final_icd10})
               </p>
               {card.doctor_override_note && (
-                <p className="mt-1 text-xs text-emerald-800">Note: {card.doctor_override_note}</p>
+                <p className="mt-1 text-emerald-800">Note: {card.doctor_override_note}</p>
               )}
+              <p className="mt-1 text-[11px] text-emerald-700">
+                Signed by: {user?.full_name || "Doctor"} ({user?.professional_id || "Medical Council Reg"})
+              </p>
             </div>
           </div>
         )}
 
+        {/* Disagreement Warning */}
+        {card?.disagreement_flag && (
+          <div className="flex items-start gap-2.5 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950 shadow-xs">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+            <div>
+              <p className="font-semibold">Algorithm Disagreement Flagged</p>
+              <p className="text-slate-600">InterVA5 and Gemini top causes differ. Please check testimony quotes before signing.</p>
+            </div>
+          </div>
+        )}
+
+        {/* Top 3 Probable Causes (InterVA5) */}
         {card && (
-          <>
-            <div className="rounded-2xl border border-stone-200 bg-white p-4 space-y-2.5">
-              <div className="flex items-center justify-between">
-                <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-600">
-                  <Stethoscope className="h-4 w-4 text-emerald-700" />
-                  InterVA5 Top 3 ({card.engine_mode})
-                </span>
-                <button
-                  type="button"
-                  onClick={handleRecompute}
-                  disabled={busy}
-                  className="inline-flex items-center gap-1 text-xs text-slate-600 hover:text-slate-900"
-                >
-                  <RefreshCw className="h-3.5 w-3.5" /> Recompute
-                </button>
-              </div>
+          <div className="rounded-2xl border border-stone-200 bg-white p-4 space-y-2.5 shadow-xs">
+            <div className="flex items-center justify-between">
+              <span className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-700">
+                <Stethoscope className="h-4 w-4 text-emerald-700" />
+                InterVA5 Probabilistic Causes
+              </span>
+              <button
+                type="button"
+                onClick={handleRecompute}
+                disabled={busy}
+                className="inline-flex items-center gap-1 text-[11px] text-slate-500 hover:text-slate-900"
+              >
+                <RefreshCw className="h-3 w-3" /> Recompute
+              </button>
+            </div>
+            <div className="space-y-2">
               {card.interva_top3.map((c, idx) => (
-                <div key={idx} className="flex items-center justify-between rounded-xl border border-stone-200 bg-stone-50 p-2.5 text-xs">
+                <div key={idx} className="flex items-center justify-between rounded-xl border border-stone-200 bg-stone-50 p-3 text-xs">
                   <div>
                     <p className="font-semibold text-slate-900">{c.cause}</p>
-                    <p className="text-slate-500">ICD-10: {c.icd10} · Prob: {Math.round(c.probability * 100)}%</p>
+                    <p className="text-slate-500 text-[11px]">ICD-10: <b>{c.icd10}</b> · Probability: {Math.round(c.probability * 100)}%</p>
                   </div>
                   {user?.role === "doctor" && !card.signed_at && (
                     <button
                       type="button"
                       disabled={busy}
                       onClick={() => handleSign(c.cause, c.icd10)}
-                      className="rounded-lg bg-emerald-700 px-2.5 py-1.5 font-semibold text-white hover:bg-emerald-800"
+                      className="rounded-lg bg-emerald-700 px-3 py-1.5 font-semibold text-white hover:bg-emerald-800 transition"
                     >
                       Sign
                     </button>
@@ -184,24 +220,30 @@ export default function DoctorCauseCardPage() {
                 </div>
               ))}
             </div>
+          </div>
+        )}
 
-            <div className="rounded-2xl border border-stone-200 bg-white p-4 space-y-2.5">
-              <span className="text-xs font-semibold uppercase tracking-wide text-slate-600">
-                Gemini Clinical Top 3
-              </span>
+        {/* Top 3 Clinical Causes (Gemini) */}
+        {card && (
+          <div className="rounded-2xl border border-stone-200 bg-white p-4 space-y-2.5 shadow-xs">
+            <span className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-700">
+              <ShieldCheck className="h-4 w-4 text-purple-700" />
+              Gemini Clinical Assessment
+            </span>
+            <div className="space-y-2">
               {card.gemini_top3.map((c, idx) => (
-                <div key={idx} className="flex items-center justify-between rounded-xl border border-stone-200 bg-stone-50 p-2.5 text-xs">
+                <div key={idx} className="flex items-center justify-between rounded-xl border border-stone-200 bg-stone-50 p-3 text-xs">
                   <div className="pr-2">
                     <p className="font-semibold text-slate-900">{c.cause}</p>
-                    <p className="text-slate-500">ICD-10: {c.icd10} · Prob: {Math.round(c.probability * 100)}%</p>
-                    {c.rationale && <p className="mt-0.5 text-[11px] text-slate-600">{c.rationale}</p>}
+                    <p className="text-slate-500 text-[11px]">ICD-10: <b>{c.icd10}</b> · Probability: {Math.round(c.probability * 100)}%</p>
+                    {c.rationale && <p className="mt-1 text-[11px] text-slate-600">{c.rationale}</p>}
                   </div>
                   {user?.role === "doctor" && !card.signed_at && (
                     <button
                       type="button"
                       disabled={busy}
                       onClick={() => handleSign(c.cause, c.icd10)}
-                      className="shrink-0 rounded-lg bg-slate-800 px-2.5 py-1.5 font-semibold text-white hover:bg-slate-900"
+                      className="shrink-0 rounded-lg bg-slate-800 px-3 py-1.5 font-semibold text-white hover:bg-slate-900 transition"
                     >
                       Sign
                     </button>
@@ -209,59 +251,74 @@ export default function DoctorCauseCardPage() {
                 </div>
               ))}
             </div>
-
-            <div className="rounded-2xl border border-stone-200 bg-white p-4 space-y-2">
-              <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-600">
-                <FileText className="h-4 w-4 text-slate-500" /> Transcript Evidence
-              </span>
-              {card.evidence_lines.length === 0 ? (
-                <p className="text-xs text-slate-500">No transcript quotes recorded yet.</p>
-              ) : (
-                card.evidence_lines.map((ev, i) => (
-                  <div key={i} className="rounded-xl border border-stone-200 bg-stone-50 p-2.5 text-xs">
-                    <p className="italic text-slate-800">&ldquo;{ev.quote}&rdquo;</p>
-                    <p className="mt-1 text-[11px] font-medium text-emerald-800">Supports: {ev.supports}</p>
-                  </div>
-                ))
-              )}
-            </div>
-
-            {user?.role === "doctor" && !card.signed_at && (
-              <div className="rounded-2xl border border-stone-200 bg-white p-4 space-y-2.5">
-                <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">
-                  Manual Override
-                </p>
-                <input
-                  value={overrideCause}
-                  onChange={(e) => setOverrideCause(e.target.value)}
-                  placeholder="Custom Cause of Death"
-                  className="w-full rounded-xl border border-stone-300 px-3 py-2 text-xs"
-                />
-                <input
-                  value={overrideIcd}
-                  onChange={(e) => setOverrideIcd(e.target.value)}
-                  placeholder="ICD-10 Code (e.g. I21)"
-                  className="w-full rounded-xl border border-stone-300 px-3 py-2 text-xs"
-                />
-                <input
-                  value={overrideNote}
-                  onChange={(e) => setOverrideNote(e.target.value)}
-                  placeholder="Clinical note (optional)"
-                  className="w-full rounded-xl border border-stone-300 px-3 py-2 text-xs"
-                />
-                {error && <p className="text-xs text-rose-600">{error}</p>}
-                <button
-                  type="button"
-                  disabled={busy || !overrideCause.trim() || !overrideIcd.trim()}
-                  onClick={() => handleSign(overrideCause.trim(), overrideIcd.trim(), overrideNote.trim() || undefined)}
-                  className="w-full rounded-xl bg-slate-900 py-2.5 text-xs font-semibold text-white hover:bg-black disabled:opacity-40"
-                >
-                  Override & Sign
-                </button>
-              </div>
-            )}
-          </>
+          </div>
         )}
+
+        {/* Transcript Evidence Quotes in clean vertical bullets */}
+        {card?.evidence_lines && card.evidence_lines.length > 0 && (
+          <div className="rounded-2xl border border-stone-200 bg-white p-4 space-y-2 shadow-xs">
+            <p className="text-xs font-bold text-slate-700 uppercase tracking-wide">
+              Family Spoken Evidence (Interview Transcripts)
+            </p>
+            <div className="space-y-2">
+              {card.evidence_lines.map((ev, i) => (
+                <div key={i} className="rounded-xl border border-stone-200 bg-stone-50 p-3 text-xs space-y-1">
+                  <p className="italic text-slate-800">&ldquo;{ev.quote}&rdquo;</p>
+                  <p className="text-[11px] font-semibold text-emerald-800">Supports: {ev.supports}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Custom Override */}
+        {user?.role === "doctor" && !card?.signed_at && (
+          <div className="rounded-2xl border border-stone-200 bg-white p-4 space-y-2.5 shadow-xs">
+            <p className="text-xs font-bold uppercase tracking-wide text-slate-700">
+              Manual Physician Override
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                value={overrideCause}
+                onChange={(e) => setOverrideCause(e.target.value)}
+                placeholder="Custom Cause of Death"
+                className="rounded-xl border border-stone-300 px-3 py-2 text-xs focus:border-emerald-600 focus:outline-none"
+              />
+              <input
+                value={overrideIcd}
+                onChange={(e) => setOverrideIcd(e.target.value)}
+                placeholder="ICD-10 (e.g. I21)"
+                className="rounded-xl border border-stone-300 px-3 py-2 text-xs focus:border-emerald-600 focus:outline-none"
+              />
+            </div>
+            <input
+              value={overrideNote}
+              onChange={(e) => setOverrideNote(e.target.value)}
+              placeholder="Clinical note or observations (optional)..."
+              className="w-full rounded-xl border border-stone-300 px-3 py-2 text-xs focus:border-emerald-600 focus:outline-none"
+            />
+            {error && <p className="text-xs text-rose-600">{error}</p>}
+            <button
+              type="button"
+              disabled={busy || !overrideCause.trim() || !overrideIcd.trim()}
+              onClick={() => handleSign(overrideCause.trim(), overrideIcd.trim(), overrideNote.trim() || undefined)}
+              className="w-full rounded-xl bg-slate-900 py-2.5 text-xs font-semibold text-white hover:bg-black disabled:opacity-40 transition"
+            >
+              Sign with Custom Cause
+            </button>
+          </div>
+        )}
+
+        {/* Bottom Link to Benefits */}
+        <div className="no-print pt-2 text-center">
+          <Link
+            href={`/cases/${caseId}/claims`}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-800 hover:underline"
+          >
+            <span>Proceed to Welfare Benefits & Claims Pre-fills</span>
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        </div>
       </div>
     </div>
   );

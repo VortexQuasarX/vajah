@@ -173,10 +173,11 @@ Family said: "{transcript}"
 
 Rules:
 1. Extract answers for the current question AND any other listed WHO questions clearly mentioned in the same utterance.
-2. "theriyala", "theriyadhu", "I don't know", "not sure" -> normalized_value="DK", confidence=0.95.
-3. Understand spoken time expressions like "moonu naalu naal", "last week", "Pongal apram" and put normalized duration in duration_text / spoken_time_normalized.
-4. If the speech is ambiguous, noisy, or incomplete, set confidence < 0.7.
-5. Detect sensitivity ("suicide", "accident", "maternal", or "none"), crying/distress (crying_or_distress=true), multiple speakers/noise, or if death was > 1 year ago.
+2. If the user explicitly denies an accident/injury (e.g. "no accident", "not an accident", "விபத்து இல்லை"), set normalized_value="N" and set sensitivity_detected="none".
+3. ONLY set sensitivity_detected to "accident", "suicide", or "maternal" IF the user affirms that such an incident actually occurred or was the cause. If negated, leave sensitivity_detected as "none".
+4. "theriyala", "theriyadhu", "I don't know", "not sure" -> normalized_value="DK", confidence=0.95.
+5. Understand spoken time expressions like "moonu naalu naal", "last week", "Pongal apram" and put normalized duration in duration_text / spoken_time_normalized.
+6. If the speech is ambiguous, noisy, or incomplete, set confidence < 0.7.
 """
 
     try:
@@ -372,7 +373,7 @@ async def rank_causes_with_gemini(
 
 
 async def extract_benefits_from_voice(transcript: str) -> BenefitsVoiceExtraction:
-    """Extract household & insurance eligibility fields from spoken Tamil, Tanglish, or English."""
+    """Extract household & insurance eligibility fields and document availability from spoken Tamil, Tanglish, or English."""
     text = transcript.lower()
     fallback = BenefitsVoiceExtraction(
         is_main_earner=not any(w in text for w in ["not earner", "didn't earn", "earner illa", "sambadhikkala"]),
@@ -380,15 +381,32 @@ async def extract_benefits_from_voice(transcript: str) -> BenefitsVoiceExtractio
         has_pmjjby=any(w in text for w in ["pmjjby", "jeevan jyoti", "436", "life insurance"]),
         has_pmsby=any(w in text for w in ["pmsby", "suraksha", "20", "accident insurance"]),
         has_widow=any(w in text for w in ["widow", "wife", "manaivi", "vidhavai", "spouse"]),
+        has_death_cert=any(w in text for w in ["death certificate", "certificate irukku", "death cert"]),
+        has_bpl_doc=any(w in text for w in ["ration card", "bpl card", "income cert"]),
+        has_passbook=any(w in text for w in ["bank", "passbook", "account"]),
+        has_fir_pmr=any(w in text for w in ["fir", "postmortem", "police", "post mortem"]),
+        has_nominee_aadhaar=any(w in text for w in ["aadhaar", "aadhar", "id card"]),
     )
     client = _get_client()
     if not client:
         return fallback
 
     prompt = f"""
-Extract household benefit details from this family response (Tamil, Tanglish, or English):
-"{transcript}"
-Return JSON with: is_main_earner, has_bpl_card, has_pmjjby, has_pmsby, has_widow, bank_name.
+You are Vajah's Welfare Benefits Voice Assistant for families in India (Tamil, Tanglish, and English).
+Family said: "{transcript}"
+
+Extract both eligibility answers and document availability:
+- is_main_earner: true if deceased earned for the family
+- has_bpl_card: true if family mentions BPL, PHH, Antyodaya, ration card, or low income
+- has_pmjjby: true if enrolled in bank life insurance or 436 annual debit
+- has_pmsby: true if enrolled in accidental insurance or 20 debit
+- has_widow: true if there is a surviving wife / widow
+- bank_name: mentioned bank name (e.g. "State Bank of India", "Indian Bank") or null
+- has_death_cert: true if they have death certificate or say yes to it
+- has_bpl_doc: true if they have BPL ration card document available
+- has_passbook: true if they have bank passbook available
+- has_fir_pmr: true if they have police FIR / post-mortem report available
+- has_nominee_aadhaar: true if they have Aadhaar card available
 """
     try:
         response = client.models.generate_content(

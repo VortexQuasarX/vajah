@@ -32,4 +32,9 @@ def init_db() -> None:
             cols = [row[1] for row in conn.execute(text("PRAGMA table_info(cases)")).fetchall()]
             if "language_code" not in cols:
                 conn.execute(text("ALTER TABLE cases ADD COLUMN language_code VARCHAR DEFAULT 'ta-IN' NOT NULL"))
-                conn.commit()
+            user_cols = [row[1] for row in conn.execute(text("PRAGMA table_info(users)")).fetchall()]
+            if "email" not in user_cols:
+                conn.execute(text("ALTER TABLE users ADD COLUMN email VARCHAR"))
+            if "professional_id" not in user_cols:
+                conn.execute(text("ALTER TABLE users ADD COLUMN professional_id VARCHAR"))
+            conn.commit()

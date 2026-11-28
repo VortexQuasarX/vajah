@@ -35,7 +35,7 @@ class Settings(BaseSettings):
     sarvam_tts_speaker: str = "anushka"
 
     gemini_api_key: str = ""
-    gemini_model: str = "gemini-2.5-flash"
+    gemini_model: str = "gemini-3.5-flash-lite"
 
     openai_api_key: str = ""
 

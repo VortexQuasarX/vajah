@@ -14,6 +14,18 @@ class UserOut(BaseModel):
     role: str
     full_name: str
     district: str
+    email: Optional[str] = None
+    professional_id: Optional[str] = None
+
+
+class SignupRequest(BaseModel):
+    username: str
+    password: str
+    role: Literal["user", "asha", "doctor"] = "user"
+    full_name: str
+    district: str = "Chengalpattu / Pilot"
+    email: Optional[str] = None
+    professional_id: Optional[str] = None
 
 
 class TokenResponse(BaseModel):
@@ -197,6 +209,11 @@ class BenefitsVoiceExtraction(BaseModel):
     has_pmsby: bool = False
     has_widow: bool = False
     bank_name: Optional[str] = None
+    has_death_cert: bool = True
+    has_bpl_doc: bool = False
+    has_passbook: bool = True
+    has_fir_pmr: bool = False
+    has_nominee_aadhaar: bool = True
 
 
 class PilotMetricsOut(BaseModel):

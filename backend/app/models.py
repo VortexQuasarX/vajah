@@ -33,6 +33,8 @@ class User(Base):
     role = Column(String, nullable=False)  # 'asha' | 'doctor'
     full_name = Column(String, nullable=False)
     district = Column(String, nullable=False, default="Rohtak")
+    email = Column(String, nullable=True)
+    professional_id = Column(String, nullable=True)  # NMC/SMC Reg No for Doctor, ASHA/ABHA Worker ID for Health Worker
     created_at = Column(DateTime, default=_utcnow)
 
 

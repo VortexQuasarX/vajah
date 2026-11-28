@@ -147,8 +147,9 @@ export default function LiveInterviewPage() {
 
       setMessages((prev) => {
         const next = [...prev];
-        if (res.transcript_text) {
-          next.push({ speaker: "family", text: res.transcript_text, provider: res.stt_provider });
+        const spokenText = opts.textInput || res.transcript_text;
+        if (spokenText) {
+          next.push({ speaker: "family", text: spokenText, provider: opts.textInput ? "voice" : res.stt_provider });
         }
         next.push({ speaker: "vajah", text: res.vajah_text_hi });
         return next;

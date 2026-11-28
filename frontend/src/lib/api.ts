@@ -68,6 +68,23 @@ export async function login(username: string, password: string) {
   return data;
 }
 
+export async function signup(payload: {
+  username: string;
+  password: string;
+  role: "user" | "asha" | "doctor";
+  full_name: string;
+  district?: string;
+  email?: string;
+  professional_id?: string;
+}) {
+  const data = await apiFetch<{ access_token: string; user: User }>("/api/auth/signup", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+  saveAuth(data.access_token, data.user);
+  return data;
+}
+
 export function listCases(): Promise<CaseItem[]> {
   return apiFetch<CaseItem[]>("/api/cases");
 }
@@ -231,5 +248,18 @@ export function updateClaim(
   return apiFetch<BenefitClaim>(`/api/claims/${claimId}`, {
     method: "PATCH",
     body: JSON.stringify(payload),
+  });
+}
+
+export function transcribeAudioFile(
+  blob: Blob,
+  languageCode = "ta-IN"
+): Promise<{ transcript: string; provider: string }> {
+  const form = new FormData();
+  form.append("audio_file", blob, "answer.webm");
+  form.append("language_code", languageCode);
+  return apiFetch<{ transcript: string; provider: string }>("/api/claims/transcribe", {
+    method: "POST",
+    body: form,
   });
 }

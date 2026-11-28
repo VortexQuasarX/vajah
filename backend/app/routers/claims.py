@@ -141,6 +141,24 @@ async def assess_claims_by_voice(
     )
 
 
+@router.post("/transcribe", response_model=dict)
+async def transcribe_claims_audio(
+    audio_file: UploadFile = File(...),
+    language_code: str = Form(default="ta-IN"),
+    current_user: User = Depends(get_current_user),
+):
+    raw_bytes = await audio_file.read()
+    if not raw_bytes:
+        return {"transcript": "", "provider": "none"}
+    transcript, provider = await transcribe_audio(
+        raw_bytes,
+        filename=audio_file.filename or "audio.webm",
+        mime_type=audio_file.content_type or "audio/webm",
+        language_code=language_code,
+    )
+    return {"transcript": transcript, "provider": provider}
+
+
 @router.patch("/{claim_id}", response_model=BenefitClaimOut)
 def update_claim(
     claim_id: str,
