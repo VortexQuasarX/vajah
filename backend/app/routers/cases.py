@@ -4,7 +4,7 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from sqlalchemy.orm import Session, object_session
 
-from app.access import ensure_consent_active, get_accessible_case, visible_cases_query
+from app.access import ensure_answers_editable, ensure_consent_active, get_accessible_case, visible_cases_query
 from app.auth import get_current_user
 from app.crypto import purge_case_audio, save_encrypted_audio
 from app.database import get_db
@@ -33,6 +33,7 @@ from app.services.gemini_service import (
     generate_readback_summary_hi,
     rank_causes_with_gemini,
 )
+from app.services.answers_integrity import snapshot_answers
 from app.services.interva_service import run_interva5
 from app.services.stt_service import transcribe_audio
 from app.services.tts_service import synthesize_speech_b64
@@ -166,6 +167,7 @@ def update_case_status(
 ):
     case = get_accessible_case(db, case_id, current_user, allow_doctor=False)
     ensure_consent_active(case)
+    ensure_answers_editable(case)
     case.status = body.status
     db.commit()
     db.refresh(case)
@@ -233,10 +235,14 @@ async def generate_readback(
     case = get_accessible_case(db, case_id, current_user, allow_doctor=False)
     ensure_consent_active(case)
 
-    summary_hi = await _build_readback_summary(case)
-    case.readback_summary_hi = summary_hi
-    db.commit()
-    db.refresh(case)
+    if case.status == "signed":
+        # A signed record is read-only: show the summary as it was, never regenerate or store a new one.
+        summary_hi = case.readback_summary_hi or await _build_readback_summary(case)
+    else:
+        summary_hi = await _build_readback_summary(case)
+        case.readback_summary_hi = summary_hi
+        db.commit()
+        db.refresh(case)
 
     audio_b64 = await synthesize_speech_b64(summary_hi, language_code=case.language_code)
     return ReadbackResponse(
@@ -259,6 +265,7 @@ async def confirm_or_correct_readback(
 ):
     case = get_accessible_case(db, case_id, current_user, allow_doctor=False)
     ensure_consent_active(case)
+    ensure_answers_editable(case)
 
     transcript = (correction_text or "").strip()
     if correction_audio is not None:
@@ -343,6 +350,22 @@ def _backfill_original_signature(db: Session, ca: CauseAssessment) -> None:
     db.flush()
 
 
+def _answers_intact(ca: CauseAssessment) -> Optional[bool]:
+    """True/False: do the recorded answers still match what the doctor signed? None if there is nothing to compare."""
+    db = object_session(ca)
+    if db is None or ca.signed_at is None or ca.case is None:
+        return None
+    latest = (
+        db.query(CauseSignature)
+        .filter(CauseSignature.case_id == ca.case_id)
+        .order_by(CauseSignature.version.desc())
+        .first()
+    )
+    if latest is None or not latest.answers_digest:
+        return None  # signed before fingerprints existed
+    return snapshot_answers(ca.case.who_answers)[0] == latest.answers_digest
+
+
 def _serialize_cause_card(ca: CauseAssessment) -> CauseCardOut:
     return CauseCardOut(
         case_id=ca.case_id,
@@ -357,6 +380,7 @@ def _serialize_cause_card(ca: CauseAssessment) -> CauseCardOut:
         signed_by=ca.signed_by,
         signed_at=ca.signed_at,
         version=_current_version(ca),
+        answers_intact=_answers_intact(ca),
     )
 
 
@@ -381,6 +405,7 @@ async def compute_cause_card(
 ):
     case = get_accessible_case(db, case_id, current_user, allow_doctor=True)
     ensure_consent_active(case)
+    ensure_answers_editable(case)  # a signed card is not recomputed under the doctor's signature
 
     who_map = {w.who_question_id: (w.normalized_value or "DK") for w in case.who_answers}
     who_summary = [
@@ -457,6 +482,7 @@ def sign_cause_card(
     ca.signed_by = current_user.id
     ca.signed_at = datetime.now(timezone.utc)
     case.status = "signed"
+    digest, snapshot = snapshot_answers(case.who_answers)
     db.add(
         CauseSignature(
             case_id=case.id,
@@ -465,6 +491,8 @@ def sign_cause_card(
             final_cause=body.final_cause,
             final_icd10=body.final_icd10,
             doctor_override_note=body.doctor_override_note,
+            answers_digest=digest,
+            answers_snapshot=snapshot,
             signed_by=current_user.id,
             signed_at=ca.signed_at,
         )
@@ -503,6 +531,10 @@ def amend_cause_card(
         .first()
     )
     now = datetime.now(timezone.utc)
+    if latest is not None and latest.answers_digest:
+        digest, snapshot = latest.answers_digest, latest.answers_snapshot
+    else:  # signed before fingerprints existed: the best available is the answers as they are now
+        digest, snapshot = snapshot_answers(case.who_answers)
     db.add(
         CauseSignature(
             case_id=case.id,
@@ -512,6 +544,8 @@ def amend_cause_card(
             final_icd10=icd,
             doctor_override_note=body.doctor_override_note,
             amendment_reason=body.amendment_reason.strip(),
+            answers_digest=digest,
+            answers_snapshot=snapshot,
             signed_by=current_user.id,
             signed_at=now,
         )

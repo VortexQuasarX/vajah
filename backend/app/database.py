@@ -48,6 +48,11 @@ def init_db() -> None:
                 "UPDATE cases SET consent_status='given', consent_method='legacy' "
                 "WHERE consent_given=1 AND consent_status='pending'"
             ))
+            sig_cols = [row[1] for row in conn.execute(text("PRAGMA table_info(cause_signatures)")).fetchall()]
+            if sig_cols and "answers_digest" not in sig_cols:
+                conn.execute(text("ALTER TABLE cause_signatures ADD COLUMN answers_digest VARCHAR"))
+            if sig_cols and "answers_snapshot" not in sig_cols:
+                conn.execute(text("ALTER TABLE cause_signatures ADD COLUMN answers_snapshot TEXT"))
             user_cols = [row[1] for row in conn.execute(text("PRAGMA table_info(users)")).fetchall()]
             if "email" not in user_cols:
                 conn.execute(text("ALTER TABLE users ADD COLUMN email VARCHAR"))

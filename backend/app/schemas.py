@@ -168,6 +168,7 @@ class CauseCardOut(BaseModel):
     signed_by: Optional[str] = None
     signed_at: Optional[datetime] = None
     version: int = 0  # 0 = unsigned, 1 = original signature, 2+ = amended
+    answers_intact: Optional[bool] = None  # None = not signed / no fingerprint; False = answers differ from what was signed
 
 
 class DoctorSignRequest(BaseModel):

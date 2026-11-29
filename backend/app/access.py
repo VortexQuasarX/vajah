@@ -62,3 +62,13 @@ def ensure_consent_active(case: Case) -> None:
             status_code=status.HTTP_409_CONFLICT,
             detail=f"Consent was {case.consent_status} for this case, so it can no longer be processed",
         )
+
+
+def ensure_answers_editable(case: Case) -> None:
+    """Once a doctor has signed, the recorded answers (and the case status) are frozen."""
+    if case.status == "signed":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This case has been signed by a doctor, so the recorded answers can no longer be changed. "
+            "If something is wrong, ask the doctor to amend the cause of death.",
+        )

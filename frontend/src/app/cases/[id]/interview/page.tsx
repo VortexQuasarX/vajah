@@ -216,7 +216,7 @@ export default function LiveInterviewPage() {
 
   return (
     <div className="flex min-h-screen flex-col pb-6">
-      <TopNav title="Live Interview · உரையாடல்" backHref="/" showPause onPause={handlePause} />
+      <TopNav title="Live Interview · உரையாடல்" backHref="/" showPause={!completed && !ended} onPause={handlePause} />
 
       <div className="flex-1 space-y-4 px-4 py-4">
         <WhoFieldTracker answers={whoAnswers} />

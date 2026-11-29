@@ -183,6 +183,8 @@ class CauseSignature(Base):
     final_icd10 = Column(String, nullable=False)
     doctor_override_note = Column(Text, nullable=True)
     amendment_reason = Column(Text, nullable=True)
+    answers_digest = Column(String, nullable=True)  # sha256 of the WHO answers as the doctor saw them
+    answers_snapshot = Column(Text, nullable=True)  # the same answers, so a change can be examined
     signed_by = Column(String, ForeignKey("users.id"), nullable=False)
     signed_at = Column(DateTime, default=_utcnow, nullable=False)
 

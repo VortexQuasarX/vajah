@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 
 from datetime import datetime, timezone
 
-from app.access import ensure_consent_active, get_accessible_case
+from app.access import ensure_answers_editable, ensure_consent_active, get_accessible_case
 from app.auth import get_current_user
 from app.crypto import purge_case_audio, save_encrypted_audio
 from app.database import get_db
@@ -138,6 +138,7 @@ async def start_interview(
     case = get_accessible_case(db, case_id, current_user, allow_doctor=False)
 
     ensure_consent_active(case)
+    ensure_answers_editable(case)
     initialize_case_who_answers(db, case, phase1_only=False)
     next_q = get_next_pending_question(db, case, phase1_only=False)
     prompts = get_prompts_for_lang(case.language_code)
@@ -199,6 +200,7 @@ async def submit_interview_turn(
     case = get_accessible_case(db, case_id, current_user, allow_doctor=False)
 
     ensure_consent_active(case)
+    ensure_answers_editable(case)
     prompts = get_prompts_for_lang(case.language_code)
 
     if silence_detected:

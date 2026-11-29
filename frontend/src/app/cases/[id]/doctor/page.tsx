@@ -211,6 +211,19 @@ export default function DoctorCauseCardPage() {
           </div>
         )}
 
+        {card?.signed_at && card.answers_intact === false && (
+          <div className="no-print flex items-start gap-2.5 rounded-2xl border border-rose-400 bg-rose-50 p-4 text-xs text-rose-950 shadow-xs">
+            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-rose-700" />
+            <div>
+              <p className="text-sm font-bold">The recorded answers differ from what was signed.</p>
+              <p className="mt-1">
+                Answers are locked once a doctor signs, so this should not happen. Treat the signed cause with caution
+                and report it to an administrator.
+              </p>
+            </div>
+          </div>
+        )}
+
         {card?.signed_at && history.length > 0 && (
           <CauseHistoryPanel
             history={history}
@@ -238,14 +251,16 @@ export default function DoctorCauseCardPage() {
                 <Stethoscope className="h-4 w-4 text-emerald-700" />
                 InterVA5 Probabilistic Causes
               </span>
-              <button
-                type="button"
-                onClick={handleRecompute}
-                disabled={busy}
-                className="inline-flex items-center gap-1 text-[11px] text-slate-500 hover:text-slate-900"
-              >
-                <RefreshCw className="h-3 w-3" /> Recompute
-              </button>
+              {!card.signed_at && (
+                <button
+                  type="button"
+                  onClick={handleRecompute}
+                  disabled={busy}
+                  className="inline-flex items-center gap-1 text-[11px] text-slate-500 hover:text-slate-900"
+                >
+                  <RefreshCw className="h-3 w-3" /> Recompute
+                </button>
+              )}
             </div>
             <div className="space-y-2">
               {card.interva_top3.map((c, idx) => (

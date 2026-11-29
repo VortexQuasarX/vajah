@@ -106,6 +106,7 @@ export interface CauseCard {
   signed_by?: string | null;
   signed_at?: string | null;
   version?: number;
+  answers_intact?: boolean | null;
 }
 
 export interface CauseSignature {
