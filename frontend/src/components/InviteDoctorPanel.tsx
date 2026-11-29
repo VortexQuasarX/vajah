@@ -42,6 +42,9 @@ export default function InviteDoctorPanel({ caseId }: { caseId: string }) {
 
   useEffect(() => {
     refresh();
+    // Poll so a hand-over to another doctor appears without a manual reload.
+    const timer = setInterval(refresh, 20000);
+    return () => clearInterval(timer);
   }, [refresh]);
 
   const run = async (fn: () => Promise<unknown>) => {

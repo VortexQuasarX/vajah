@@ -162,6 +162,7 @@ class CauseCardOut(BaseModel):
     doctor_override_note: Optional[str] = None
     signed_by: Optional[str] = None
     signed_at: Optional[datetime] = None
+    version: int = 0  # 0 = unsigned, 1 = original signature, 2+ = amended
 
 
 class DoctorSignRequest(BaseModel):
@@ -267,3 +268,21 @@ class DoctorOptionOut(BaseModel):
     active: bool
     open_cases: int
     invite_status: Optional[str] = None
+
+
+class CauseAmendRequest(BaseModel):
+    final_cause: str = Field(..., min_length=2, max_length=200)
+    final_icd10: str = Field(..., min_length=2, max_length=16)
+    amendment_reason: str = Field(..., min_length=5, max_length=500)
+    doctor_override_note: Optional[str] = Field(default=None, max_length=500)
+
+
+class CauseSignatureOut(BaseModel):
+    version: int
+    action: str
+    final_cause: str
+    final_icd10: str
+    doctor_override_note: Optional[str] = None
+    amendment_reason: Optional[str] = None
+    signed_by_name: str
+    signed_at: datetime

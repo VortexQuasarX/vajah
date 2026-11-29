@@ -3,6 +3,7 @@ import {
   CaseInvite,
   CaseItem,
   CauseCard,
+  CauseSignature,
   ChecklistDoc,
   DoctorInvite,
   DoctorOption,
@@ -297,4 +298,18 @@ export function listDoctorOptions(caseId: string): Promise<DoctorOption[]> {
 
 export function autoAssignDoctor(caseId: string): Promise<CaseInvite> {
   return apiFetch<CaseInvite>(`/api/cases/${caseId}/invites/auto`, { method: "POST" });
+}
+
+export function amendCause(
+  caseId: string,
+  payload: { final_cause: string; final_icd10: string; amendment_reason: string; doctor_override_note?: string }
+): Promise<CauseCard> {
+  return apiFetch<CauseCard>(`/api/cases/${caseId}/cause/amend`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function getCauseHistory(caseId: string): Promise<CauseSignature[]> {
+  return apiFetch<CauseSignature[]>(`/api/cases/${caseId}/cause/history`);
 }

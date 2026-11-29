@@ -161,3 +161,23 @@ class CaseInvite(Base):
     doctor = relationship("User", foreign_keys=[doctor_id])
     inviter = relationship("User", foreign_keys=[invited_by])
     case = relationship("Case")
+
+
+class CauseSignature(Base):
+    """Append-only history of every signature and amendment of a case's cause of death."""
+
+    __tablename__ = "cause_signatures"
+    __table_args__ = (UniqueConstraint("case_id", "version", name="uq_case_signature_version"),)
+
+    id = Column(String, primary_key=True, default=_uuid)
+    case_id = Column(String, ForeignKey("cases.id"), nullable=False, index=True)
+    version = Column(Integer, nullable=False)  # 1 = original signature, 2+ = amendments
+    action = Column(String, nullable=False)  # 'sign' | 'amend'
+    final_cause = Column(String, nullable=False)
+    final_icd10 = Column(String, nullable=False)
+    doctor_override_note = Column(Text, nullable=True)
+    amendment_reason = Column(Text, nullable=True)
+    signed_by = Column(String, ForeignKey("users.id"), nullable=False)
+    signed_at = Column(DateTime, default=_utcnow, nullable=False)
+
+    signer = relationship("User", foreign_keys=[signed_by])

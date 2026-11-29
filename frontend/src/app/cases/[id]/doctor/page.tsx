@@ -14,8 +14,17 @@ import {
   ArrowRight,
 } from "lucide-react";
 import TopNav from "@/components/TopNav";
-import { computeCauseCard, getCase, getCauseCard, getStoredUser, signCauseCard } from "@/lib/api";
-import { CaseItem, CauseCard } from "@/lib/types";
+import CauseHistoryPanel from "@/components/CauseHistoryPanel";
+import {
+  amendCause,
+  computeCauseCard,
+  getCase,
+  getCauseCard,
+  getCauseHistory,
+  getStoredUser,
+  signCauseCard,
+} from "@/lib/api";
+import { CaseItem, CauseCard, CauseSignature, User as AppUser } from "@/lib/types";
 
 export default function DoctorCauseCardPage() {
   const params = useParams<{ id: string }>();
@@ -23,13 +32,18 @@ export default function DoctorCauseCardPage() {
 
   const [caseItem, setCaseItem] = useState<CaseItem | null>(null);
   const [card, setCard] = useState<CauseCard | null>(null);
+  const [history, setHistory] = useState<CauseSignature[]>([]);
   const [overrideCause, setOverrideCause] = useState("");
   const [overrideIcd, setOverrideIcd] = useState("");
   const [overrideNote, setOverrideNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  const user = getStoredUser();
+  // Read the stored user after mount (not during render) so server and browser markup match.
+  const [user, setUser] = useState<AppUser | null>(null);
+  useEffect(() => {
+    setUser(getStoredUser());
+  }, []);
 
   useEffect(() => {
     const load = async () => {
@@ -40,6 +54,7 @@ export default function DoctorCauseCardPage() {
         try {
           const existing = await getCauseCard(caseId);
           setCard(existing);
+          if (existing.signed_at) setHistory(await getCauseHistory(caseId).catch(() => []));
         } catch {
           const computed = await computeCauseCard(caseId);
           setCard(computed);
@@ -61,11 +76,20 @@ export default function DoctorCauseCardPage() {
         doctor_override_note: note,
       });
       setCard(signed);
+      setHistory(await getCauseHistory(caseId).catch(() => []));
+      setCaseItem(await getCase(caseId));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not sign cause");
     } finally {
       setBusy(false);
     }
+  };
+
+  const handleAmend = async (payload: { final_cause: string; final_icd10: string; amendment_reason: string }) => {
+    const amended = await amendCause(caseId, payload);
+    setCard(amended);
+    setHistory(await getCauseHistory(caseId).catch(() => []));
+    setCaseItem(await getCase(caseId));
   };
 
   const handleRecompute = async () => {
@@ -83,6 +107,8 @@ export default function DoctorCauseCardPage() {
   };
 
   const answeredAnswers = caseItem?.who_answers.filter((w) => w.status === "answered") || [];
+  const readbackDone = caseItem?.readback_confirmed === true;
+  const canSign = caseItem?.status === "ready_for_review" && readbackDone;
 
   return (
     <div className="min-h-screen pb-12 bg-stone-50/50">
@@ -154,6 +180,19 @@ export default function DoctorCauseCardPage() {
           </div>
         )}
 
+        {user?.role === "doctor" && card && !card.signed_at && caseItem && !canSign && (
+          <div className="no-print rounded-2xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950">
+            <p className="font-semibold">Signing is locked: this case is not ready for review yet.</p>
+            <p className="mt-1">
+              Current status: <b>{caseItem.status}</b>
+              {caseItem.status === "ready_for_review" && !readbackDone
+                ? ". The interview is finished, but the family has not yet confirmed the read-back summary."
+                : ". The interview must be finished and the family must confirm the read-back before a cause of death can be signed."}{" "}
+              You can still read the draft below.
+            </p>
+          </div>
+        )}
+
         {/* Signed Status Banner */}
         {card?.signed_at && (
           <div className="flex items-start gap-2.5 rounded-2xl border border-emerald-400 bg-emerald-50 p-4 text-xs text-emerald-950 shadow-xs">
@@ -166,10 +205,18 @@ export default function DoctorCauseCardPage() {
                 <p className="mt-1 text-emerald-800">Note: {card.doctor_override_note}</p>
               )}
               <p className="mt-1 text-[11px] text-emerald-700">
-                Signed by: {user?.full_name || "Doctor"} ({user?.professional_id || "Medical Council Reg"})
+                {history.length > 1 ? `Last amended by ${history[history.length - 1].signed_by_name} (v${history.length})` : `Signed by ${history[0]?.signed_by_name || "a doctor"}`}
               </p>
             </div>
           </div>
+        )}
+
+        {card?.signed_at && history.length > 0 && (
+          <CauseHistoryPanel
+            history={history}
+            canAmend={user?.role === "doctor"}
+            onAmend={handleAmend}
+          />
         )}
 
         {/* Disagreement Warning */}
@@ -210,9 +257,9 @@ export default function DoctorCauseCardPage() {
                   {user?.role === "doctor" && !card.signed_at && (
                     <button
                       type="button"
-                      disabled={busy}
+                      disabled={busy || !canSign}
                       onClick={() => handleSign(c.cause, c.icd10)}
-                      className="rounded-lg bg-emerald-700 px-3 py-1.5 font-semibold text-white hover:bg-emerald-800 transition"
+                      className="rounded-lg bg-emerald-700 px-3 py-1.5 font-semibold text-white hover:bg-emerald-800 transition disabled:opacity-40"
                     >
                       Sign
                     </button>
@@ -241,9 +288,9 @@ export default function DoctorCauseCardPage() {
                   {user?.role === "doctor" && !card.signed_at && (
                     <button
                       type="button"
-                      disabled={busy}
+                      disabled={busy || !canSign}
                       onClick={() => handleSign(c.cause, c.icd10)}
-                      className="shrink-0 rounded-lg bg-slate-800 px-3 py-1.5 font-semibold text-white hover:bg-slate-900 transition"
+                      className="shrink-0 rounded-lg bg-slate-800 px-3 py-1.5 font-semibold text-white hover:bg-slate-900 transition disabled:opacity-40"
                     >
                       Sign
                     </button>
@@ -300,7 +347,7 @@ export default function DoctorCauseCardPage() {
             {error && <p className="text-xs text-rose-600">{error}</p>}
             <button
               type="button"
-              disabled={busy || !overrideCause.trim() || !overrideIcd.trim()}
+              disabled={busy || !canSign || !overrideCause.trim() || !overrideIcd.trim()}
               onClick={() => handleSign(overrideCause.trim(), overrideIcd.trim(), overrideNote.trim() || undefined)}
               className="w-full rounded-xl bg-slate-900 py-2.5 text-xs font-semibold text-white hover:bg-black disabled:opacity-40 transition"
             >

@@ -18,6 +18,8 @@ export default function DoctorInvitesInbox({ onAccepted }: { onAccepted: () => v
 
   useEffect(() => {
     refresh();
+    const timer = setInterval(refresh, 20000);
+    return () => clearInterval(timer);
   }, [refresh]);
 
   const respond = async (id: string, action: "accept" | "decline") => {

@@ -101,6 +101,18 @@ export interface CauseCard {
   doctor_override_note?: string | null;
   signed_by?: string | null;
   signed_at?: string | null;
+  version?: number;
+}
+
+export interface CauseSignature {
+  version: number;
+  action: "sign" | "amend";
+  final_cause: string;
+  final_icd10: string;
+  doctor_override_note?: string | null;
+  amendment_reason?: string | null;
+  signed_by_name: string;
+  signed_at: string;
 }
 
 export interface ChecklistDoc {

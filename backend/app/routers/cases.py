@@ -2,18 +2,20 @@ from datetime import datetime, timezone
 import json
 from typing import List, Optional
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
 from app.access import get_accessible_case, visible_cases_query
 from app.auth import get_current_user
 from app.crypto import purge_case_audio, save_encrypted_audio
 from app.database import get_db
-from app.models import BenefitClaim, Case, CauseAssessment, User, WhoAnswer
+from app.models import BenefitClaim, Case, CauseAssessment, CauseSignature, User, WhoAnswer
 from app.schemas import (
     CaseCreateRequest,
     CaseOut,
     CaseStatusUpdate,
+    CauseAmendRequest,
     CauseCardOut,
+    CauseSignatureOut,
     DoctorSignRequest,
     InterviewTurnOut,
     PilotMetricsOut,
@@ -278,6 +280,35 @@ async def confirm_or_correct_readback(
     )
 
 
+def _current_version(ca: CauseAssessment) -> int:
+    """0 = unsigned; otherwise the number of signatures on record (a legacy signed case counts as 1)."""
+    db = object_session(ca)
+    count = db.query(CauseSignature).filter(CauseSignature.case_id == ca.case_id).count() if db else 0
+    if count == 0 and ca.signed_at is not None:
+        return 1
+    return count
+
+
+def _backfill_original_signature(db: Session, ca: CauseAssessment) -> None:
+    """Cases signed before history existed: record the original signature as version 1."""
+    has_rows = db.query(CauseSignature).filter(CauseSignature.case_id == ca.case_id).count() > 0
+    if has_rows or ca.signed_at is None or not ca.final_cause or not ca.signed_by:
+        return
+    db.add(
+        CauseSignature(
+            case_id=ca.case_id,
+            version=1,
+            action="sign",
+            final_cause=ca.final_cause,
+            final_icd10=ca.final_icd10 or "",
+            doctor_override_note=ca.doctor_override_note,
+            signed_by=ca.signed_by,
+            signed_at=ca.signed_at,
+        )
+    )
+    db.flush()
+
+
 def _serialize_cause_card(ca: CauseAssessment) -> CauseCardOut:
     return CauseCardOut(
         case_id=ca.case_id,
@@ -291,6 +322,7 @@ def _serialize_cause_card(ca: CauseAssessment) -> CauseCardOut:
         doctor_override_note=ca.doctor_override_note,
         signed_by=ca.signed_by,
         signed_at=ca.signed_at,
+        version=_current_version(ca),
     )
 
 
@@ -369,12 +401,133 @@ def sign_cause_card(
     if not ca:
         raise HTTPException(status_code=404, detail="Compute cause card before signing")
 
+    if case.status == "signed":
+        raise HTTPException(status_code=409, detail="This case has already been signed")
+    if case.status != "ready_for_review":
+        raise HTTPException(
+            status_code=409,
+            detail=f"Case is not ready for signing (status: {case.status}). "
+            "The interview must be finished and the read-back confirmed first.",
+        )
+    if not case.readback_confirmed:
+        raise HTTPException(
+            status_code=409,
+            detail="Case is not ready for signing: the family has not confirmed the read-back summary yet.",
+        )
+
     ca.final_cause = body.final_cause
     ca.final_icd10 = body.final_icd10
     ca.doctor_override_note = body.doctor_override_note
     ca.signed_by = current_user.id
     ca.signed_at = datetime.now(timezone.utc)
     case.status = "signed"
+    db.add(
+        CauseSignature(
+            case_id=case.id,
+            version=1,
+            action="sign",
+            final_cause=body.final_cause,
+            final_icd10=body.final_icd10,
+            doctor_override_note=body.doctor_override_note,
+            signed_by=current_user.id,
+            signed_at=ca.signed_at,
+        )
+    )
     db.commit()
     db.refresh(ca)
     return _serialize_cause_card(ca)
+
+
+@router.post("/{case_id}/cause/amend", response_model=CauseCardOut)
+def amend_cause_card(
+    case_id: str,
+    body: CauseAmendRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Change an already-signed cause of death. The original signature stays on record; a reason is required."""
+    if current_user.role != "doctor":
+        raise HTTPException(status_code=403, detail="Only a qualified doctor can amend the cause of death")
+
+    case = get_accessible_case(db, case_id, current_user, allow_doctor=True)
+    ca = db.query(CauseAssessment).filter(CauseAssessment.case_id == case.id).first()
+    if case.status != "signed" or ca is None or ca.signed_at is None:
+        raise HTTPException(status_code=409, detail="Only a signed case can be amended; sign it first")
+
+    cause, icd = body.final_cause.strip(), body.final_icd10.strip()
+    if cause == (ca.final_cause or "") and icd == (ca.final_icd10 or ""):
+        raise HTTPException(status_code=400, detail="The amendment does not change the cause or ICD-10 code")
+
+    _backfill_original_signature(db, ca)
+    latest = (
+        db.query(CauseSignature)
+        .filter(CauseSignature.case_id == case.id)
+        .order_by(CauseSignature.version.desc())
+        .first()
+    )
+    now = datetime.now(timezone.utc)
+    db.add(
+        CauseSignature(
+            case_id=case.id,
+            version=(latest.version if latest else 1) + 1,
+            action="amend",
+            final_cause=cause,
+            final_icd10=icd,
+            doctor_override_note=body.doctor_override_note,
+            amendment_reason=body.amendment_reason.strip(),
+            signed_by=current_user.id,
+            signed_at=now,
+        )
+    )
+    ca.final_cause = cause
+    ca.final_icd10 = icd
+    ca.doctor_override_note = body.doctor_override_note
+    ca.signed_by = current_user.id
+    ca.signed_at = now
+    db.commit()
+    db.refresh(ca)
+    return _serialize_cause_card(ca)
+
+
+@router.get("/{case_id}/cause/history", response_model=List[CauseSignatureOut])
+def get_cause_history(
+    case_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Every signature and amendment, oldest first."""
+    case = get_accessible_case(db, case_id, current_user, allow_doctor=True)
+    ca = db.query(CauseAssessment).filter(CauseAssessment.case_id == case.id).first()
+    rows = (
+        db.query(CauseSignature)
+        .filter(CauseSignature.case_id == case.id)
+        .order_by(CauseSignature.version)
+        .all()
+    )
+    out = [
+        CauseSignatureOut(
+            version=r.version,
+            action=r.action,
+            final_cause=r.final_cause,
+            final_icd10=r.final_icd10,
+            doctor_override_note=r.doctor_override_note,
+            amendment_reason=r.amendment_reason,
+            signed_by_name=r.signer.full_name,
+            signed_at=r.signed_at,
+        )
+        for r in rows
+    ]
+    if not out and ca is not None and ca.signed_at is not None and ca.final_cause:
+        signer = db.query(User).filter(User.id == ca.signed_by).first()  # legacy signed case
+        out.append(
+            CauseSignatureOut(
+                version=1,
+                action="sign",
+                final_cause=ca.final_cause,
+                final_icd10=ca.final_icd10 or "",
+                doctor_override_note=ca.doctor_override_note,
+                signed_by_name=signer.full_name if signer else "Unknown",
+                signed_at=ca.signed_at,
+            )
+        )
+    return out
