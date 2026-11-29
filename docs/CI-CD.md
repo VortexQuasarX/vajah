@@ -28,6 +28,23 @@ git tag v1.0.0
 git push origin v1.0.0
 ```
 
+## Releasing from your own machine (no GitHub needed)
+
+`scripts/release.sh` runs the same checks as CI, builds both images, and can upload them with the account you are
+logged into (`docker login`). Nothing is uploaded unless you pass `--push`.
+
+```bash
+scripts/release.sh                              # backend tests, frontend lint/build/type check, build both images
+scripts/release.sh --push                       # ... and push to Docker Hub (needs a clean git tree)
+scripts/release.sh --push --version v1.0.0      # also tag the images v1.0.0
+NEXT_PUBLIC_API_URL=https://api.example.org scripts/release.sh --push   # frontend API URL baked into the image
+```
+
+Tags: `sha-<commit>` always, `<version>` with `--version`, and `latest` on the `main` branch (or with `--latest`).
+The Docker Hub account is the one you are logged in as (override with `--user NAME`). The script never stores or prints
+credentials. A local `docker login` is used only by this script; GitHub Actions cannot use it, so the automated pipeline
+still needs the `DOCKERHUB_USERNAME` / `DOCKERHUB_TOKEN` repository secrets.
+
 ## Images and tags
 
 `<DOCKERHUB_USERNAME>/vajah-backend` and `<DOCKERHUB_USERNAME>/vajah-frontend`
