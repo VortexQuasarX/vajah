@@ -1,0 +1,55 @@
+from typing import Optional
+
+from fastapi import HTTPException, status
+from sqlalchemy.orm import Query, Session
+
+from app.models import Case, CaseInvite, User
+
+
+def _accepted_case_ids(db: Session, doctor_id: str):
+    return db.query(CaseInvite.case_id).filter(
+        CaseInvite.doctor_id == doctor_id, CaseInvite.status == "accepted"
+    )
+
+
+def doctor_is_assigned(db: Session, case_id: str, user: User) -> bool:
+    return (
+        user.role == "doctor"
+        and db.query(CaseInvite)
+        .filter(
+            CaseInvite.case_id == case_id,
+            CaseInvite.doctor_id == user.id,
+            CaseInvite.status == "accepted",
+        )
+        .first()
+        is not None
+    )
+
+
+def visible_cases_query(db: Session, user: User) -> Query:
+    """Cases this user may see: ones they created, plus (for doctors) ones they accepted an invite for."""
+    q = db.query(Case)
+    if user.role == "doctor":
+        return q.filter((Case.created_by == user.id) | (Case.id.in_(_accepted_case_ids(db, user.id))))
+    return q.filter(Case.created_by == user.id)
+
+
+def get_accessible_case(
+    db: Session,
+    case_id: str,
+    user: User,
+    *,
+    allow_doctor: bool = False,
+) -> Case:
+    """
+    Load a case the user is allowed to act on, or raise 404.
+
+    Owners always have access. A doctor has access only where allow_doctor=True
+    AND they have accepted an invite for this specific case. 404 is used for both
+    'missing' and 'not yours' so case IDs cannot be probed.
+    """
+    case: Optional[Case] = db.query(Case).filter(Case.id == case_id).first()
+    if case is not None:
+        if case.created_by == user.id or (allow_doctor and doctor_is_assigned(db, case.id, user)):
+            return case
+    raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found")

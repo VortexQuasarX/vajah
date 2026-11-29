@@ -1,7 +1,10 @@
+import secrets
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.auth import create_access_token, get_current_user, hash_password, verify_password
+from app.config import settings
 from app.database import get_db
 from app.models import User
 from app.schemas import LoginRequest, SignupRequest, TokenResponse, UserOut
@@ -22,6 +25,15 @@ def signup(body: SignupRequest, db: Session = Depends(get_db)):
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Password must be at least 4 characters long",
         )
+
+    if body.role != "user":
+        expected = settings.privileged_signup_code
+        provided = body.invite_code or ""
+        if not expected or not secrets.compare_digest(provided.encode(), expected.encode()):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="A valid invitation code is required to register as a doctor or health worker",
+            )
 
     existing = db.query(User).filter(User.username == clean_username).first()
     if existing:

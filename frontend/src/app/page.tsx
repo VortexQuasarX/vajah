@@ -20,6 +20,7 @@ import {
   login,
   signup,
 } from "@/lib/api";
+import DoctorInvitesInbox from "@/components/DoctorInvitesInbox";
 import { CaseItem, User } from "@/lib/types";
 
 export default function HomePage() {
@@ -40,6 +41,7 @@ export default function HomePage() {
   const [email, setEmail] = useState("");
   const [district, setDistrict] = useState("Chengalpattu / Pilot");
   const [professionalId, setProfessionalId] = useState("");
+  const [inviteCode, setInviteCode] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -94,6 +96,7 @@ export default function HomePage() {
           district: district.trim() || "Tamil Nadu",
           email: email.trim() || undefined,
           professional_id: professionalId.trim() || undefined,
+          invite_code: selectedRole === "doctor" ? inviteCode.trim() || undefined : undefined,
         });
         setUser(res.user);
       }
@@ -298,18 +301,32 @@ export default function HomePage() {
                     />
                   </div>
                   {selectedRole === "doctor" && (
-                    <div>
-                      <label className="mb-1 block text-xs font-medium text-slate-600">
-                        NMC / State Medical Council Registration No. *
-                      </label>
-                      <input
-                        required
-                        value={professionalId}
-                        onChange={(e) => setProfessionalId(e.target.value)}
-                        placeholder="e.g. NMC-TN-2019-94821"
-                        className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
-                      />
-                    </div>
+                    <>
+                      <div>
+                        <label className="mb-1 block text-xs font-medium text-slate-600">
+                          NMC / State Medical Council Registration No. *
+                        </label>
+                        <input
+                          required
+                          value={professionalId}
+                          onChange={(e) => setProfessionalId(e.target.value)}
+                          placeholder="e.g. NMC-TN-2019-94821"
+                          className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-medium text-slate-600">
+                          Invitation Code (from your programme administrator) *
+                        </label>
+                        <input
+                          required
+                          type="password"
+                          value={inviteCode}
+                          onChange={(e) => setInviteCode(e.target.value)}
+                          className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
+                        />
+                      </div>
+                    </>
                   )}
                 </>
               )}
@@ -559,6 +576,14 @@ export default function HomePage() {
               Review submitted Verbal Autopsy cases, compare InterVA5 and Gemini cause rankings, sign off on ICD-10 medical certifications, and approve welfare benefit forms.
             </p>
           </div>
+
+          <DoctorInvitesInbox
+            onAccepted={() =>
+              listCases()
+                .then((data) => setCases(Array.isArray(data) ? data : []))
+                .catch(() => undefined)
+            }
+          />
 
           <div className="mb-3 space-y-2">
             <div className="relative">

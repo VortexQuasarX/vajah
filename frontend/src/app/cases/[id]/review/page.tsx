@@ -8,6 +8,7 @@ import TopNav from "@/components/TopNav";
 import AudioPlayer from "@/components/AudioPlayer";
 import MicButton from "@/components/MicButton";
 import WhoFieldTracker from "@/components/WhoFieldTracker";
+import InviteDoctorPanel from "@/components/InviteDoctorPanel";
 import { confirmOrCorrectReadback, fetchReadback, getCase } from "@/lib/api";
 import { WhoAnswer } from "@/lib/types";
 
@@ -130,6 +131,8 @@ export default function ReadbackReviewPage() {
             onTextSubmit={(txt) => handleCorrection({ textInput: txt })}
           />
         </div>
+
+        <InviteDoctorPanel caseId={caseId} />
 
         <WhoFieldTracker answers={whoAnswers} />
       </div>

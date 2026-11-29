@@ -1,8 +1,11 @@
 import {
   BenefitClaim,
+  CaseInvite,
   CaseItem,
   CauseCard,
   ChecklistDoc,
+  DoctorInvite,
+  DoctorOption,
   HealthStatus,
   InterviewTurnResponse,
   PilotMetrics,
@@ -76,6 +79,7 @@ export async function signup(payload: {
   district?: string;
   email?: string;
   professional_id?: string;
+  invite_code?: string;
 }) {
   const data = await apiFetch<{ access_token: string; user: User }>("/api/auth/signup", {
     method: "POST",
@@ -262,4 +266,35 @@ export function transcribeAudioFile(
     method: "POST",
     body: form,
   });
+}
+
+export function inviteDoctor(caseId: string, doctorUsername: string): Promise<CaseInvite> {
+  return apiFetch<CaseInvite>(`/api/cases/${caseId}/invites`, {
+    method: "POST",
+    body: JSON.stringify({ doctor_username: doctorUsername }),
+  });
+}
+
+export function listCaseInvites(caseId: string): Promise<CaseInvite[]> {
+  return apiFetch<CaseInvite[]>(`/api/cases/${caseId}/invites`);
+}
+
+export function revokeInvite(caseId: string, inviteId: string): Promise<CaseInvite> {
+  return apiFetch<CaseInvite>(`/api/cases/${caseId}/invites/${inviteId}`, { method: "DELETE" });
+}
+
+export function listMyInvites(): Promise<DoctorInvite[]> {
+  return apiFetch<DoctorInvite[]>("/api/invites");
+}
+
+export function respondToInvite(inviteId: string, action: "accept" | "decline"): Promise<DoctorInvite> {
+  return apiFetch<DoctorInvite>(`/api/invites/${inviteId}/${action}`, { method: "POST" });
+}
+
+export function listDoctorOptions(caseId: string): Promise<DoctorOption[]> {
+  return apiFetch<DoctorOption[]>(`/api/cases/${caseId}/doctors`);
+}
+
+export function autoAssignDoctor(caseId: string): Promise<CaseInvite> {
+  return apiFetch<CaseInvite>(`/api/cases/${caseId}/invites/auto`, { method: "POST" });
 }

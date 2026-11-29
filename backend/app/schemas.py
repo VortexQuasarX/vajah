@@ -26,6 +26,7 @@ class SignupRequest(BaseModel):
     district: str = "Chengalpattu / Pilot"
     email: Optional[str] = None
     professional_id: Optional[str] = None
+    invite_code: Optional[str] = None
 
 
 class TokenResponse(BaseModel):
@@ -225,3 +226,44 @@ class PilotMetricsOut(BaseModel):
     claims_submitted: int
     claims_paid: int
     total_potential_inr: int
+
+
+class InviteCreateRequest(BaseModel):
+    doctor_username: str
+
+
+class CaseInviteOut(BaseModel):
+    id: str
+    case_id: str
+    doctor_username: str
+    doctor_name: str
+    status: str
+    source: str = "manual"
+    created_at: datetime
+    expires_at: Optional[datetime] = None
+    responded_at: Optional[datetime] = None
+
+
+class DoctorInviteOut(BaseModel):
+    """What a doctor sees about an invite before accepting: deliberately minimal."""
+
+    id: str
+    case_id: str
+    invited_by_name: str
+    age_years: int
+    sex: str
+    status: str
+    created_at: datetime
+    expires_at: Optional[datetime] = None
+
+
+class DoctorOptionOut(BaseModel):
+    """A doctor the case owner can pick, with just enough to choose sensibly."""
+
+    username: str
+    full_name: str
+    district: str
+    same_district: bool
+    active: bool
+    open_cases: int
+    invite_status: Optional[str] = None

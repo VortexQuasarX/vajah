@@ -144,3 +144,36 @@ export interface HealthStatus {
     openva_r: boolean;
   };
 }
+
+export interface CaseInvite {
+  id: string;
+  case_id: string;
+  doctor_username: string;
+  doctor_name: string;
+  status: "pending" | "accepted" | "declined" | "revoked" | "expired";
+  source: "manual" | "auto" | "escalation";
+  created_at: string;
+  expires_at?: string | null;
+  responded_at?: string | null;
+}
+
+export interface DoctorOption {
+  username: string;
+  full_name: string;
+  district: string;
+  same_district: boolean;
+  active: boolean;
+  open_cases: number;
+  invite_status?: string | null;
+}
+
+export interface DoctorInvite {
+  id: string;
+  case_id: string;
+  invited_by_name: string;
+  age_years: number;
+  sex: string;
+  status: string;
+  created_at: string;
+  expires_at?: string | null;
+}

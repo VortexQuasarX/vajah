@@ -2,6 +2,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from sqlalchemy.orm import Session
 
+from app.access import get_accessible_case
 from app.auth import get_current_user
 from app.crypto import save_encrypted_audio
 from app.database import get_db
@@ -43,9 +44,7 @@ async def start_interview(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    case = db.query(Case).filter(Case.id == case_id).first()
-    if not case:
-        raise HTTPException(status_code=404, detail="Case not found")
+    case = get_accessible_case(db, case_id, current_user, allow_doctor=False)
 
     initialize_case_who_answers(db, case, phase1_only=False)
     next_q = get_next_pending_question(db, case, phase1_only=False)
@@ -102,9 +101,7 @@ async def submit_interview_turn(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    case = db.query(Case).filter(Case.id == case_id).first()
-    if not case:
-        raise HTTPException(status_code=404, detail="Case not found")
+    case = get_accessible_case(db, case_id, current_user, allow_doctor=False)
 
     prompts = get_prompts_for_lang(case.language_code)
 

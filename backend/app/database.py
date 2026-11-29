@@ -37,4 +37,11 @@ def init_db() -> None:
                 conn.execute(text("ALTER TABLE users ADD COLUMN email VARCHAR"))
             if "professional_id" not in user_cols:
                 conn.execute(text("ALTER TABLE users ADD COLUMN professional_id VARCHAR"))
+            if "last_active_at" not in user_cols:
+                conn.execute(text("ALTER TABLE users ADD COLUMN last_active_at DATETIME"))
+            invite_cols = [row[1] for row in conn.execute(text("PRAGMA table_info(case_invites)")).fetchall()]
+            if invite_cols and "expires_at" not in invite_cols:
+                conn.execute(text("ALTER TABLE case_invites ADD COLUMN expires_at DATETIME"))
+            if invite_cols and "source" not in invite_cols:
+                conn.execute(text("ALTER TABLE case_invites ADD COLUMN source VARCHAR DEFAULT 'manual' NOT NULL"))
             conn.commit()

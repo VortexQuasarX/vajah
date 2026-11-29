@@ -48,4 +48,10 @@ def get_current_user(
     user = db.query(User).filter(User.id == user_id).first()
     if not user:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found")
+
+    # Track recent activity (throttled to one write per 5 minutes) so doctor availability can be ranked.
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    if user.last_active_at is None or now - user.last_active_at > timedelta(minutes=5):
+        user.last_active_at = now
+        db.commit()
     return user

@@ -39,6 +39,18 @@ class Settings(BaseSettings):
 
     openai_api_key: str = ""
 
+    # Shared invitation code required to self-register as 'asha' or 'doctor'.
+    # Empty (default) disables privileged self-signup entirely; family ('user') signup stays open.
+    privileged_signup_code: str = ""
+
+    # Doctor assignment: how long a doctor has to answer an invite before it passes to the next
+    # best doctor, how recently a doctor must have been active to count as 'active', how many
+    # automatic hand-overs to try, and how often the background sweep checks for overdue invites.
+    invite_response_hours: float = 12.0
+    doctor_active_window_hours: float = 48.0
+    invite_max_escalations: int = 5
+    invite_sweep_seconds: int = 60
+
     audio_encryption_key: str = ""
     jwt_secret: str = ""
     database_url: str = f"sqlite:///{(BACKEND_DIR / 'vajah.db').as_posix()}"

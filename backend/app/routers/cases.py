@@ -4,6 +4,7 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from sqlalchemy.orm import Session
 
+from app.access import get_accessible_case, visible_cases_query
 from app.auth import get_current_user
 from app.crypto import purge_case_audio, save_encrypted_audio
 from app.database import get_db
@@ -87,15 +88,16 @@ def _serialize_case(case: Case) -> CaseOut:
 
 @router.get("", response_model=List[CaseOut])
 def list_cases(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
-    cases = db.query(Case).order_by(Case.created_at.desc()).all()
+    cases = visible_cases_query(db, current_user).order_by(Case.created_at.desc()).all()
     return [_serialize_case(c) for c in cases]
 
 
 @router.get("/metrics/summary", response_model=PilotMetricsOut)
 def get_pilot_metrics(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
-    all_cases = db.query(Case).all()
-    all_causes = db.query(CauseAssessment).all()
-    all_claims = db.query(BenefitClaim).all()
+    all_cases = visible_cases_query(db, current_user).all()
+    visible_ids = [c.id for c in all_cases]
+    all_causes = db.query(CauseAssessment).filter(CauseAssessment.case_id.in_(visible_ids)).all() if visible_ids else []
+    all_claims = db.query(BenefitClaim).filter(BenefitClaim.case_id.in_(visible_ids)).all() if visible_ids else []
 
     completed = sum(1 for c in all_cases if c.status in {"ready_for_review", "signed"})
     signed = sum(1 for c in all_cases if c.status == "signed")
@@ -143,9 +145,7 @@ def create_case(
 
 @router.get("/{case_id}", response_model=CaseOut)
 def get_case(case_id: str, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
-    case = db.query(Case).filter(Case.id == case_id).first()
-    if not case:
-        raise HTTPException(status_code=404, detail="Case not found")
+    case = get_accessible_case(db, case_id, current_user, allow_doctor=True)
     return _serialize_case(case)
 
 
@@ -156,9 +156,7 @@ def update_case_status(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    case = db.query(Case).filter(Case.id == case_id).first()
-    if not case:
-        raise HTTPException(status_code=404, detail="Case not found")
+    case = get_accessible_case(db, case_id, current_user, allow_doctor=False)
     case.status = body.status
     db.commit()
     db.refresh(case)
@@ -167,9 +165,7 @@ def update_case_status(
 
 @router.delete("/{case_id}/audio")
 def delete_case_audio(case_id: str, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
-    case = db.query(Case).filter(Case.id == case_id).first()
-    if not case:
-        raise HTTPException(status_code=404, detail="Case not found")
+    case = get_accessible_case(db, case_id, current_user, allow_doctor=False)
     deleted = purge_case_audio(case_id)
     for t in case.turns:
         t.audio_enc_path = None
@@ -200,9 +196,7 @@ async def generate_readback(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    case = db.query(Case).filter(Case.id == case_id).first()
-    if not case:
-        raise HTTPException(status_code=404, detail="Case not found")
+    case = get_accessible_case(db, case_id, current_user, allow_doctor=False)
 
     summary_hi = await _build_readback_summary(case)
     case.readback_summary_hi = summary_hi
@@ -228,9 +222,7 @@ async def confirm_or_correct_readback(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    case = db.query(Case).filter(Case.id == case_id).first()
-    if not case:
-        raise HTTPException(status_code=404, detail="Case not found")
+    case = get_accessible_case(db, case_id, current_user, allow_doctor=False)
 
     transcript = (correction_text or "").strip()
     if correction_audio is not None:
@@ -308,6 +300,7 @@ def get_cause_card(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    get_accessible_case(db, case_id, current_user, allow_doctor=True)
     ca = db.query(CauseAssessment).filter(CauseAssessment.case_id == case_id).first()
     if not ca:
         raise HTTPException(status_code=404, detail="Cause assessment not computed yet")
@@ -320,9 +313,7 @@ async def compute_cause_card(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    case = db.query(Case).filter(Case.id == case_id).first()
-    if not case:
-        raise HTTPException(status_code=404, detail="Case not found")
+    case = get_accessible_case(db, case_id, current_user, allow_doctor=True)
 
     who_map = {w.who_question_id: (w.normalized_value or "DK") for w in case.who_answers}
     who_summary = [
@@ -372,9 +363,7 @@ def sign_cause_card(
     if current_user.role != "doctor":
         raise HTTPException(status_code=403, detail="Only a qualified doctor can sign the cause of death")
 
-    case = db.query(Case).filter(Case.id == case_id).first()
-    if not case:
-        raise HTTPException(status_code=404, detail="Case not found")
+    case = get_accessible_case(db, case_id, current_user, allow_doctor=True)
 
     ca = db.query(CauseAssessment).filter(CauseAssessment.case_id == case.id).first()
     if not ca:

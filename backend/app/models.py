@@ -34,6 +34,7 @@ class User(Base):
     full_name = Column(String, nullable=False)
     district = Column(String, nullable=False, default="Rohtak")
     email = Column(String, nullable=True)
+    last_active_at = Column(DateTime, nullable=True)
     professional_id = Column(String, nullable=True)  # NMC/SMC Reg No for Doctor, ASHA/ABHA Worker ID for Health Worker
     created_at = Column(DateTime, default=_utcnow)
 
@@ -139,3 +140,24 @@ class BenefitClaim(Base):
     updated_at = Column(DateTime, default=_utcnow, onupdate=_utcnow)
 
     case = relationship("Case", back_populates="benefit_claims")
+
+
+class CaseInvite(Base):
+    """A case owner's invitation for a specific doctor to review/sign one case."""
+
+    __tablename__ = "case_invites"
+    __table_args__ = (UniqueConstraint("case_id", "doctor_id", name="uq_case_doctor_invite"),)
+
+    id = Column(String, primary_key=True, default=_uuid)
+    case_id = Column(String, ForeignKey("cases.id"), nullable=False, index=True)
+    doctor_id = Column(String, ForeignKey("users.id"), nullable=False, index=True)
+    invited_by = Column(String, ForeignKey("users.id"), nullable=False)
+    status = Column(String, nullable=False, default="pending")  # 'pending' | 'accepted' | 'declined' | 'revoked' | 'expired'
+    created_at = Column(DateTime, default=_utcnow)
+    responded_at = Column(DateTime, nullable=True)
+    expires_at = Column(DateTime, nullable=True)
+    source = Column(String, nullable=False, default="manual")  # 'manual' | 'auto' | 'escalation'
+
+    doctor = relationship("User", foreign_keys=[doctor_id])
+    inviter = relationship("User", foreign_keys=[invited_by])
+    case = relationship("Case")

@@ -3,6 +3,7 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from sqlalchemy.orm import Session
 
+from app.access import get_accessible_case
 from app.auth import get_current_user
 from app.crypto import save_encrypted_audio
 from app.database import get_db
@@ -36,6 +37,7 @@ def list_claims(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    get_accessible_case(db, case_id, current_user, allow_doctor=True)
     rows = db.query(BenefitClaim).filter(BenefitClaim.case_id == case_id).all()
     return [_serialize_claim(r) for r in rows]
 
@@ -88,9 +90,7 @@ def assess_claims(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    case = db.query(Case).filter(Case.id == case_id).first()
-    if not case:
-        raise HTTPException(status_code=404, detail="Case not found")
+    case = get_accessible_case(db, case_id, current_user, allow_doctor=False)
     return _upsert_claims(db, case, body)
 
 
@@ -102,9 +102,7 @@ async def assess_claims_by_voice(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    case = db.query(Case).filter(Case.id == case_id).first()
-    if not case:
-        raise HTTPException(status_code=404, detail="Case not found")
+    case = get_accessible_case(db, case_id, current_user, allow_doctor=False)
 
     transcript = (text_input or "").strip()
     if audio_file is not None:
@@ -169,6 +167,7 @@ def update_claim(
     row = db.query(BenefitClaim).filter(BenefitClaim.id == claim_id).first()
     if not row:
         raise HTTPException(status_code=404, detail="Claim not found")
+    get_accessible_case(db, row.case_id, current_user, allow_doctor=False)
 
     if body.claim_status is not None:
         row.claim_status = body.claim_status
