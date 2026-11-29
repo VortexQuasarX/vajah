@@ -7,7 +7,21 @@
 | [CAUSE-OF-DEATH-SCORING.md](CAUSE-OF-DEATH-SCORING.md) | how cause suggestions work, what was wrong before, and why they are decision support only |
 | [CONFIGURATION.md](CONFIGURATION.md) | every environment variable, and a production checklist |
 | [CI-CD.md](CI-CD.md) | the GitHub Actions pipeline, Docker Hub images, and the local release script |
-| [vajah-architecture.drawio](vajah-architecture.drawio) | architecture diagram (open at app.diagrams.net). **Drawn before the changes below**, so it does not show sessions, doctor invitations, consent records or the scoring engine |
+| [user-workflows.drawio](user-workflows.drawio) | diagram: the user workflows, from sign-in to a signed cause of death (family member / ASHA, Vajah, doctor) |
+| [technical-architecture.drawio](technical-architecture.drawio) | diagram: browser, backend, storage, external services, and the build and delivery pipeline |
+
+## Diagrams
+
+Editable files open at app.diagrams.net (or the VS Code "Draw.io Integration" extension). The SVG images below are exports
+of the same diagrams. If you change a diagram, re-export it (File → Export as → SVG) over the file in `docs/img/`.
+
+**User workflows**
+
+![User workflows](img/user-workflows.svg)
+
+**Technical architecture**
+
+![Technical architecture](img/technical-architecture.svg)
 
 ## Summary of the changes
 

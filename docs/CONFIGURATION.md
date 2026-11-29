@@ -3,7 +3,7 @@
 All settings are environment variables. The backend reads them (and a `.env` file at the repo root or in `backend/`) in
 `backend/app/config.py`. The frontend reads the two `NEXT_PUBLIC_*` variables **at build time**.
 
-> `.env.example` does not list the variables added in this work. This page is the reference.
+> `.env.example` lists these settings with their defaults. This page explains them.
 
 ## Backend
 
@@ -56,12 +56,12 @@ All settings are environment variables. The backend reads them (and a `.env` fil
 | Variable | Default | Notes |
 |---|---|---|
 | `NEXT_PUBLIC_API_URL` | `http://localhost:8001` | public address of the backend as the browser sees it. Baked into the JS bundle and the Docker image |
-| `NEXT_PUBLIC_DEMO_LOGINS` | on | set to `false` to hide the demo sign-ins and stop pre-filling the sign-in form |
+| `NEXT_PUBLIC_DEMO_LOGINS` | on | set to `false` to hide the demo sign-ins and stop pre-filling the sign-in form. For Docker images it is a build argument (rebuild after changing it) |
 
 ## Docker and the pipeline
 
 `docker-compose.yml` passes through `JWT_SECRET`, `AUDIO_ENCRYPTION_KEY`, `COOKIE_SECURE`, `PRIVILEGED_SIGNUP_CODE`,
-`SEED_DEMO_DATA`, and the API keys, and keeps the database and audio on the `backend_data` volume mounted at `/data`.
+`SEED_DEMO_DATA`, and the API keys plus `CORS_ORIGINS`, and passes `NEXT_PUBLIC_API_URL` and `NEXT_PUBLIC_DEMO_LOGINS` to the frontend build, all from the root `.env` (`DATABASE_URL` is fixed in the file), and keeps the database and audio on the `backend_data` volume mounted at `/data`.
 GitHub secrets and variables for publishing images are in [CI-CD.md](CI-CD.md).
 
 ## Production checklist

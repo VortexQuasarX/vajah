@@ -3,6 +3,8 @@
 How one case moves from the first conversation to a signed cause of death, who can do what at each step, and the API
 endpoints involved. For the safeguards behind these rules see [SECURITY.md](SECURITY.md).
 
+The full picture, with who does what, is in [user-workflows.drawio](user-workflows.drawio) (image: [img/user-workflows.svg](img/user-workflows.svg)).
+
 ## Lifecycle
 
 ```
