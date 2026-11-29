@@ -29,7 +29,8 @@ def test_phase2_skip_logic_crying_pause_and_readback():
 
         start_res = client.post(f"/api/interview/{case_id}/start", headers=headers)
         assert start_res.status_code == 200
-        assert start_res.json()["next_who_question_id"] == "Id10019"
+        consent_res = client.post(f"/api/interview/{case_id}/turn", headers=headers, data={"text_input": "yes"})
+        assert consent_res.json()["next_who_question_id"] == "Id10019"
 
         # Answer Id10019 (timing) -> next should be Id10077
         r1 = client.post(f"/api/interview/{case_id}/turn", headers=headers, data={"text_input": "illa ponna vaaram nadandhuchu", "current_question_id": "Id10019"})

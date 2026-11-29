@@ -1,0 +1,21 @@
+# Secrets and runtime state - must never be baked into an image
+.env
+.env.*
+*.env
+.local_*
+*.db
+*.sqlite3
+*.db-journal
+encrypted_audio/
+*.enc
+
+# Dev / VCS artifacts
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.git
+.gitignore
+tests/
+Dockerfile
+.dockerignore

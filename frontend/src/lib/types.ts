@@ -1,9 +1,11 @@
 export interface User {
   id: string;
   username: string;
-  role: "asha" | "doctor";
+  role: "asha" | "doctor" | "user";
   full_name: string;
   district: string;
+  email?: string | null;
+  professional_id?: string | null;
 }
 
 export interface WhoAnswer {
@@ -39,6 +41,10 @@ export interface CaseItem {
   respondent_relation: string;
   respondent_present_at_death?: boolean | null;
   consent_given: boolean;
+  consent_status: "pending" | "given" | "declined" | "withdrawn";
+  consent_method?: string | null;
+  consent_given_at?: string | null;
+  consent_withdrawn_at?: string | null;
   status: string;
   sensitivity_flag: string;
   death_over_one_year: boolean;
@@ -77,8 +83,21 @@ export interface ReadbackResponse {
 export interface CauseCandidate {
   cause: string;
   icd10: string;
-  probability: number;
+  probability?: number | null; // only a real model (InterVA5) or older demo data has one
+  support?: "strong" | "moderate" | "weak" | "none" | null;
+  matched_findings?: string[];
   rationale?: string | null;
+}
+
+export interface EvidenceSummary {
+  level: "insufficient" | "limited" | "adequate";
+  asked: number;
+  answered: number;
+  reported: number;
+  denied: number;
+  unknown: number;
+  note: string;
+  coverage: string;
 }
 
 export interface EvidenceLine {
@@ -94,11 +113,27 @@ export interface CauseCard {
   evidence_lines: EvidenceLine[];
   disagreement_flag: boolean;
   engine_mode: string;
+  agreement?: "full" | "partial" | "none" | "single" | "undetermined" | null;
+  evidence?: EvidenceSummary | null;
+  ai_status?: "ok" | "no_suggestion" | "unavailable" | "skipped";
   final_cause?: string | null;
   final_icd10?: string | null;
   doctor_override_note?: string | null;
   signed_by?: string | null;
   signed_at?: string | null;
+  version?: number;
+  answers_intact?: boolean | null;
+}
+
+export interface CauseSignature {
+  version: number;
+  action: "sign" | "amend";
+  final_cause: string;
+  final_icd10: string;
+  doctor_override_note?: string | null;
+  amendment_reason?: string | null;
+  signed_by_name: string;
+  signed_at: string;
 }
 
 export interface ChecklistDoc {
@@ -141,4 +176,37 @@ export interface HealthStatus {
     whisper_fallback: boolean;
     openva_r: boolean;
   };
+}
+
+export interface CaseInvite {
+  id: string;
+  case_id: string;
+  doctor_username: string;
+  doctor_name: string;
+  status: "pending" | "accepted" | "declined" | "revoked" | "expired";
+  source: "manual" | "auto" | "escalation";
+  created_at: string;
+  expires_at?: string | null;
+  responded_at?: string | null;
+}
+
+export interface DoctorOption {
+  username: string;
+  full_name: string;
+  district: string;
+  same_district: boolean;
+  active: boolean;
+  open_cases: number;
+  invite_status?: string | null;
+}
+
+export interface DoctorInvite {
+  id: string;
+  case_id: string;
+  invited_by_name: string;
+  age_years: number;
+  sex: string;
+  status: string;
+  created_at: string;
+  expires_at?: string | null;
 }

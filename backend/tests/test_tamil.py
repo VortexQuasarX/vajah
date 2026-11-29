@@ -27,7 +27,10 @@ def test_tamil_tanglish_interview_and_readback():
 
         start_res = client.post(f"/api/interview/{case_id}/start", headers=headers)
         assert start_res.status_code == 200
-        assert "இரங்கல்கள்" in start_res.json()["vajah_text_hi"]
+        assert "இரங்கல்" in start_res.json()["vajah_text_hi"]
+        assert "Sarvam" in start_res.json()["vajah_text_hi"]  # tells the family who processes their voice
+        consent_res = client.post(f"/api/interview/{case_id}/turn", headers=headers, data={"text_input": "ஆம்"})
+        assert consent_res.json()["next_who_question_id"] == "Id10019"
 
         # Answer Id10019 (timing) in Tanglish
         r0 = client.post(f"/api/interview/{case_id}/turn", headers=headers, data={"text_input": "illa ponna vaaram", "current_question_id": "Id10019"})

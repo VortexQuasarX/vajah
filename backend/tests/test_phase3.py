@@ -29,6 +29,16 @@ def test_phase3_seeded_cases_and_doctor_signoff():
         assert doc_res.status_code == 200
         doc_headers = {"Authorization": f"Bearer {doc_res.json()['access_token']}"}
 
+        # Doctor has no access until the ASHA invites them and they accept
+        assert client.get(f"/api/cases/{farmer['id']}/cause", headers=doc_headers).status_code == 404
+        invite = client.post(
+            f"/api/cases/{farmer['id']}/invites",
+            headers=asha_headers,
+            json={"doctor_username": "dr_rohtak"},
+        )
+        assert invite.status_code == 201
+        assert client.post(f"/api/invites/{invite.json()['id']}/accept", headers=doc_headers).status_code == 200
+
         card = client.get(f"/api/cases/{farmer['id']}/cause", headers=doc_headers)
         assert card.status_code == 200
         assert card.json()["interva_top3"][0]["icd10"] == "I21"

@@ -1,25 +1,45 @@
 import {
   BenefitClaim,
+  CaseInvite,
   CaseItem,
   CauseCard,
+  CauseSignature,
   ChecklistDoc,
+  DoctorInvite,
+  DoctorOption,
   HealthStatus,
   InterviewTurnResponse,
   PilotMetrics,
   ReadbackResponse,
   User,
 } from "./types";
+import { clearOfflineQueue, migrateLegacyQueue } from "./offlineQueue";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8001";
 
+// The short-lived access token lives only in memory. It is never written to localStorage, so a script
+// running on the page cannot read and reuse it. A refresh token in an HttpOnly cookie (which scripts also
+// cannot read) lets the app quietly get a fresh access token after a reload or when the old one expires.
+let accessToken: string | null = null;
+let refreshInFlight: Promise<User | null> | null = null;
+
 function getToken(): string | null {
-  if (typeof window === "undefined") return null;
-  return localStorage.getItem("vajah_token");
+  return accessToken;
 }
 
 export function saveAuth(token: string, user: User) {
-  localStorage.setItem("vajah_token", token);
+  accessToken = token;
+  if (typeof window === "undefined") return;
+  const previous = getStoredUser();
+  // Only the (non-secret) profile is kept, to show the right screens quickly.
   localStorage.setItem("vajah_user", JSON.stringify(user));
+  localStorage.removeItem("vajah_token"); // tokens used to be stored here; remove any leftover
+  // Replies queued offline belong to one person: wipe them if someone else signs in, then move any
+  // plain-text queue left by an older version into the encrypted store.
+  void (async () => {
+    if (previous && previous.id !== user.id) await clearOfflineQueue();
+    await migrateLegacyQueue();
+  })();
 }
 
 export function getStoredUser(): User | null {
@@ -29,20 +49,77 @@ export function getStoredUser(): User | null {
 }
 
 export function clearAuth() {
+  accessToken = null;
+  if (typeof window === "undefined") return;
   localStorage.removeItem("vajah_token");
   localStorage.removeItem("vajah_user");
 }
 
-async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const token = getToken();
-  const headers = new Headers(init.headers || {});
-  if (token) headers.set("Authorization", `Bearer ${token}`);
-  if (!(init.body instanceof FormData) && !headers.has("Content-Type")) {
-    headers.set("Content-Type", "application/json");
+/** Ask the server for a new access token using the refresh cookie. Resolves to the user, or null if signed out. */
+export function restoreSession(): Promise<User | null> {
+  if (!refreshInFlight) {
+    refreshInFlight = (async () => {
+      try {
+        const res = await fetch(`${API_BASE}/api/auth/refresh`, { method: "POST", credentials: "include" });
+        if (!res.ok) {
+          clearAuth();
+          return null;
+        }
+        const data = (await res.json()) as { access_token: string; user: User };
+        saveAuth(data.access_token, data.user);
+        return data.user;
+      } catch {
+        return null; // offline: keep whatever we have
+      } finally {
+        refreshInFlight = null;
+      }
+    })();
   }
-  const res = await fetch(`${API_BASE}${path}`, { ...init, headers });
-  if (res.status === 401 && path !== "/api/auth/login") {
+  return refreshInFlight;
+}
+
+export async function logout(): Promise<void> {
+  try {
+    await fetch(`${API_BASE}/api/auth/logout`, { method: "POST", credentials: "include" });
+  } catch {
+    // offline: still forget the local state below
+  }
+  clearAuth();
+  await clearOfflineQueue(); // an explicit logout removes anything still waiting on this device
+}
+
+export async function logoutEverywhere(): Promise<void> {
+  try {
+    await apiFetch<{ sessions_ended: number }>("/api/auth/logout-all", { method: "POST" });
+  } finally {
     clearAuth();
+    await clearOfflineQueue();
+  }
+}
+
+async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const isAuthPath = path.startsWith("/api/auth/") && path !== "/api/auth/logout-all";
+  // After a page reload there is no token in memory yet: get one from the refresh cookie first.
+  if (!getToken() && !isAuthPath) await restoreSession();
+
+  const send = () => {
+    const headers = new Headers(init.headers || {});
+    const token = getToken();
+    if (token) headers.set("Authorization", `Bearer ${token}`);
+    if (!(init.body instanceof FormData) && !headers.has("Content-Type")) {
+      headers.set("Content-Type", "application/json");
+    }
+    return fetch(`${API_BASE}${path}`, { ...init, headers, credentials: isAuthPath ? "include" : init.credentials });
+  };
+
+  let res = await send();
+  if (res.status === 401 && !isAuthPath) {
+    // The short-lived token expired (or the session ended): try once to get a new one, then retry.
+    if (await restoreSession()) res = await send();
+  }
+  if (res.status === 401 && !isAuthPath) {
+    clearAuth();
+    if (typeof window !== "undefined" && window.location.pathname !== "/") window.location.assign("/");
     throw new Error("Session expired. Please sign in again.");
   }
   if (!res.ok) {
@@ -63,6 +140,24 @@ export async function login(username: string, password: string) {
   const data = await apiFetch<{ access_token: string; user: User }>("/api/auth/login", {
     method: "POST",
     body: JSON.stringify({ username, password }),
+  });
+  saveAuth(data.access_token, data.user);
+  return data;
+}
+
+export async function signup(payload: {
+  username: string;
+  password: string;
+  role: "user" | "asha" | "doctor";
+  full_name: string;
+  district?: string;
+  email?: string;
+  professional_id?: string;
+  invite_code?: string;
+}) {
+  const data = await apiFetch<{ access_token: string; user: User }>("/api/auth/signup", {
+    method: "POST",
+    body: JSON.stringify(payload),
   });
   saveAuth(data.access_token, data.user);
   return data;
@@ -94,7 +189,6 @@ export function createCase(payload: {
   sex: "female" | "male" | "other";
   respondent_relation: string;
   respondent_present_at_death: boolean;
-  consent_given: boolean;
 }): Promise<CaseItem> {
   return apiFetch<CaseItem>("/api/cases", {
     method: "POST",
@@ -232,4 +326,66 @@ export function updateClaim(
     method: "PATCH",
     body: JSON.stringify(payload),
   });
+}
+
+export function transcribeAudioFile(
+  blob: Blob,
+  languageCode = "ta-IN"
+): Promise<{ transcript: string; provider: string }> {
+  const form = new FormData();
+  form.append("audio_file", blob, "answer.webm");
+  form.append("language_code", languageCode);
+  return apiFetch<{ transcript: string; provider: string }>("/api/claims/transcribe", {
+    method: "POST",
+    body: form,
+  });
+}
+
+export function inviteDoctor(caseId: string, doctorUsername: string): Promise<CaseInvite> {
+  return apiFetch<CaseInvite>(`/api/cases/${caseId}/invites`, {
+    method: "POST",
+    body: JSON.stringify({ doctor_username: doctorUsername }),
+  });
+}
+
+export function listCaseInvites(caseId: string): Promise<CaseInvite[]> {
+  return apiFetch<CaseInvite[]>(`/api/cases/${caseId}/invites`);
+}
+
+export function revokeInvite(caseId: string, inviteId: string): Promise<CaseInvite> {
+  return apiFetch<CaseInvite>(`/api/cases/${caseId}/invites/${inviteId}`, { method: "DELETE" });
+}
+
+export function listMyInvites(): Promise<DoctorInvite[]> {
+  return apiFetch<DoctorInvite[]>("/api/invites");
+}
+
+export function respondToInvite(inviteId: string, action: "accept" | "decline"): Promise<DoctorInvite> {
+  return apiFetch<DoctorInvite>(`/api/invites/${inviteId}/${action}`, { method: "POST" });
+}
+
+export function listDoctorOptions(caseId: string): Promise<DoctorOption[]> {
+  return apiFetch<DoctorOption[]>(`/api/cases/${caseId}/doctors`);
+}
+
+export function autoAssignDoctor(caseId: string): Promise<CaseInvite> {
+  return apiFetch<CaseInvite>(`/api/cases/${caseId}/invites/auto`, { method: "POST" });
+}
+
+export function amendCause(
+  caseId: string,
+  payload: { final_cause: string; final_icd10: string; amendment_reason: string; doctor_override_note?: string }
+): Promise<CauseCard> {
+  return apiFetch<CauseCard>(`/api/cases/${caseId}/cause/amend`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function getCauseHistory(caseId: string): Promise<CauseSignature[]> {
+  return apiFetch<CauseSignature[]>(`/api/cases/${caseId}/cause/history`);
+}
+
+export function withdrawConsent(caseId: string): Promise<CaseItem> {
+  return apiFetch<CaseItem>(`/api/cases/${caseId}/consent/withdraw`, { method: "POST" });
 }

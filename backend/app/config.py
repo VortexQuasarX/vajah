@@ -35,9 +35,33 @@ class Settings(BaseSettings):
     sarvam_tts_speaker: str = "anushka"
 
     gemini_api_key: str = ""
-    gemini_model: str = "gemini-2.5-flash"
+    gemini_model: str = "gemini-3.5-flash-lite"
 
     openai_api_key: str = ""
+
+    # Shared invitation code required to self-register as 'asha' or 'doctor'.
+    # Empty (default) disables privileged self-signup entirely; family ('user') signup stays open.
+    privileged_signup_code: str = ""
+
+    # Doctor assignment: how long a doctor has to answer an invite before it passes to the next
+    # best doctor, how recently a doctor must have been active to count as 'active', how many
+    # automatic hand-overs to try, and how often the background sweep checks for overdue invites.
+    invite_response_hours: float = 12.0
+    doctor_active_window_hours: float = 48.0
+    invite_max_escalations: int = 5
+    invite_sweep_seconds: int = 60
+
+    # Demo accounts/cases have passwords published in the README. Turn this off outside development.
+    seed_demo_data: bool = True
+
+    # Sessions: short-lived access token + rotating refresh token kept in an HttpOnly cookie.
+    access_token_minutes: int = 15
+    session_idle_minutes: int = 120  # sign-in is required again after this long without activity
+    session_max_hours: int = 12  # hard limit on a session, however active
+    refresh_reuse_grace_seconds: int = 15  # tolerates two browser tabs refreshing at the same moment
+    refresh_cookie_name: str = "vajah_refresh"
+    cookie_secure: bool = False  # set COOKIE_SECURE=true behind HTTPS
+    cookie_samesite: str = "lax"  # "none" (with COOKIE_SECURE=true) only if the app and API are on different sites
 
     audio_encryption_key: str = ""
     jwt_secret: str = ""
