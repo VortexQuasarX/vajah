@@ -13,6 +13,7 @@ import {
   ReadbackResponse,
   User,
 } from "./types";
+import { clearOfflineQueue, migrateLegacyQueue } from "./offlineQueue";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8001";
 
@@ -29,9 +30,16 @@ function getToken(): string | null {
 export function saveAuth(token: string, user: User) {
   accessToken = token;
   if (typeof window === "undefined") return;
+  const previous = getStoredUser();
   // Only the (non-secret) profile is kept, to show the right screens quickly.
   localStorage.setItem("vajah_user", JSON.stringify(user));
   localStorage.removeItem("vajah_token"); // tokens used to be stored here; remove any leftover
+  // Replies queued offline belong to one person: wipe them if someone else signs in, then move any
+  // plain-text queue left by an older version into the encrypted store.
+  void (async () => {
+    if (previous && previous.id !== user.id) await clearOfflineQueue();
+    await migrateLegacyQueue();
+  })();
 }
 
 export function getStoredUser(): User | null {
@@ -77,6 +85,7 @@ export async function logout(): Promise<void> {
     // offline: still forget the local state below
   }
   clearAuth();
+  await clearOfflineQueue(); // an explicit logout removes anything still waiting on this device
 }
 
 export async function logoutEverywhere(): Promise<void> {
@@ -84,6 +93,7 @@ export async function logoutEverywhere(): Promise<void> {
     await apiFetch<{ sessions_ended: number }>("/api/auth/logout-all", { method: "POST" });
   } finally {
     clearAuth();
+    await clearOfflineQueue();
   }
 }
 

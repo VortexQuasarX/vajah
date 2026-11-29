@@ -23,6 +23,7 @@ import {
   signup,
 } from "@/lib/api";
 import DoctorInvitesInbox from "@/components/DoctorInvitesInbox";
+import { countQueuedTurns } from "@/lib/offlineQueue";
 import { CaseItem, User } from "@/lib/types";
 
 // Demo sign-ins (published in the README) are a development convenience. Set NEXT_PUBLIC_DEMO_LOGINS=false
@@ -133,7 +134,16 @@ export default function HomePage() {
     }
   };
 
+  const confirmDiscardQueued = async (): Promise<boolean> => {
+    const waiting = await countQueuedTurns();
+    if (waiting === 0) return true;
+    return window.confirm(
+      `${waiting} reply(ies) saved on this device have not been sent yet. Signing out will delete them. Sign out anyway?`
+    );
+  };
+
   const handleLogout = async () => {
+    if (!(await confirmDiscardQueued())) return;
     await logout();
     setUser(null);
     setCases([]);
@@ -141,6 +151,7 @@ export default function HomePage() {
 
   const handleLogoutEverywhere = async () => {
     if (!window.confirm("Sign out of all devices where this account is signed in?")) return;
+    if (!(await confirmDiscardQueued())) return;
     await logoutEverywhere().catch(() => undefined);
     setUser(null);
     setCases([]);

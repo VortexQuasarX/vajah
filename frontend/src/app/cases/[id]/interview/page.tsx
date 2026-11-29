@@ -11,9 +11,12 @@ import AudioPlayer from "@/components/AudioPlayer";
 import WithdrawConsentButton from "@/components/WithdrawConsentButton";
 import { getCase, sendInterviewTurn, startInterview, updateCaseStatus } from "@/lib/api";
 import {
-  dataUrlToBlob,
+  OfflineStorageUnavailable,
+  countQueuedTurns,
   enqueueOfflineTurn,
   getQueuedTurns,
+  purgeQueuedTurnsForCase,
+  readQueuedTurn,
   removeQueuedTurn,
 } from "@/lib/offlineQueue";
 import { WhoAnswer } from "@/lib/types";
@@ -44,19 +47,26 @@ export default function LiveInterviewPage() {
   const [showStopConfirm, setShowStopConfirm] = useState(false);
   const transcriptRef = useRef<HTMLDivElement>(null);
   const [ended, setEnded] = useState<"declined" | "withdrawn" | null>(null);
+  const [offlineError, setOfflineError] = useState("");
+
+  const refreshQueuedCount = useCallback(async () => {
+    setQueuedCount(await countQueuedTurns(caseId));
+  }, [caseId]);
 
   const syncOfflineQueue = useCallback(async () => {
-    const pending = getQueuedTurns(caseId);
+    const pending = await getQueuedTurns(caseId);
     if (pending.length === 0) return;
     setBusy(true);
     try {
-      for (const item of pending) {
+      for (const info of pending) {
+        const item = await readQueuedTurn(info.id); // decrypted only now, just before sending
+        if (!item) continue;
         const res = await sendInterviewTurn(caseId, {
-          audioBlob: item.audioDataUrl ? dataUrlToBlob(item.audioDataUrl) : undefined,
+          audioBlob: item.audioBlob,
           textInput: item.textInput,
           currentQuestionId: item.currentQuestionId,
         });
-        removeQueuedTurn(item.id);
+        await removeQueuedTurn(item.id);
         setWhoAnswers(res.who_answers);
         setCurrentQuestionId(res.next_who_question_id || null);
         setLatestVajahText(res.vajah_text_hi);
@@ -70,22 +80,26 @@ export default function LiveInterviewPage() {
           { speaker: "vajah" as const, text: res.vajah_text_hi },
         ]);
       }
-      setQueuedCount(getQueuedTurns(caseId).length);
-    } catch {
-      setQueuedCount(getQueuedTurns(caseId).length);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "";
+      if (/consent was (declined|withdrawn)/i.test(message)) {
+        await purgeQueuedTurnsForCase(caseId); // nothing may be sent or kept once consent is gone
+        setEnded(/withdrawn/i.test(message) ? "withdrawn" : "declined");
+      }
     } finally {
+      await refreshQueuedCount();
       setBusy(false);
     }
-  }, [caseId]);
+  }, [caseId, refreshQueuedCount]);
 
   useEffect(() => {
-    setQueuedCount(getQueuedTurns(caseId).length);
+    refreshQueuedCount();
     const onOnline = () => {
       syncOfflineQueue();
     };
     window.addEventListener("online", onOnline);
     return () => window.removeEventListener("online", onOnline);
-  }, [caseId, syncOfflineQueue]);
+  }, [caseId, syncOfflineQueue, refreshQueuedCount]);
 
   useEffect(() => {
     const init = async () => {
@@ -158,15 +172,26 @@ export default function LiveInterviewPage() {
     } catch (err) {
       const message = err instanceof Error ? err.message : "";
       if (/consent was (declined|withdrawn)/i.test(message)) {
+        await purgeQueuedTurnsForCase(caseId);
         setEnded(/withdrawn/i.test(message) ? "withdrawn" : "declined");
       } else if (!opts.silenceDetected) {
-        await enqueueOfflineTurn({
-          caseId,
-          currentQuestionId,
-          textInput: opts.textInput,
-          audioBlob: opts.audioBlob,
-        });
-        setQueuedCount(getQueuedTurns(caseId).length);
+        try {
+          await enqueueOfflineTurn({
+            caseId,
+            currentQuestionId,
+            textInput: opts.textInput,
+            audioBlob: opts.audioBlob,
+          });
+          setOfflineError("");
+          await refreshQueuedCount();
+        } catch (queueErr) {
+          // Never fall back to storing the reply unencrypted.
+          setOfflineError(
+            queueErr instanceof OfflineStorageUnavailable
+              ? "No connection, and this device cannot store replies securely offline. Please reconnect and say it again."
+              : "Could not send or save that reply. Please try again."
+          );
+        }
       }
     } finally {
       setBusy(false);
@@ -211,11 +236,15 @@ export default function LiveInterviewPage() {
           </div>
         )}
 
+        {offlineError && (
+          <div className="rounded-2xl border border-rose-300 bg-rose-50 p-3 text-xs text-rose-900">{offlineError}</div>
+        )}
+
         {queuedCount > 0 && (
           <div className="flex items-center justify-between rounded-2xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950">
             <span className="flex items-center gap-1.5">
               <WifiOff className="h-4 w-4 shrink-0" />
-              {queuedCount} reply saved offline — will sync automatically when online.
+              {queuedCount} {queuedCount === 1 ? "reply" : "replies"} saved offline — will sync automatically when online.
             </span>
             <button
               type="button"

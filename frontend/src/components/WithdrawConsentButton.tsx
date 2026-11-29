@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { ShieldOff } from "lucide-react";
 import { withdrawConsent } from "@/lib/api";
+import { purgeQueuedTurnsForCase } from "@/lib/offlineQueue";
 
 interface Props {
   caseId: string;
@@ -23,6 +24,7 @@ export default function WithdrawConsentButton({ caseId, onWithdrawn, className }
     setError("");
     try {
       await withdrawConsent(caseId);
+      await purgeQueuedTurnsForCase(caseId); // also drop any replies still waiting on this device
       onWithdrawn();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not withdraw consent");
