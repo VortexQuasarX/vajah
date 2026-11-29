@@ -32,4 +32,40 @@ def init_db() -> None:
             cols = [row[1] for row in conn.execute(text("PRAGMA table_info(cases)")).fetchall()]
             if "language_code" not in cols:
                 conn.execute(text("ALTER TABLE cases ADD COLUMN language_code VARCHAR DEFAULT 'ta-IN' NOT NULL"))
-                conn.commit()
+            consent_cols = {
+                "consent_status": "VARCHAR DEFAULT 'pending' NOT NULL",
+                "consent_method": "VARCHAR",
+                "consent_given_at": "DATETIME",
+                "consent_withdrawn_at": "DATETIME",
+                "consent_text_version": "VARCHAR",
+                "consent_text": "TEXT",
+            }
+            for col, ddl in consent_cols.items():
+                if col not in cols:
+                    conn.execute(text(f"ALTER TABLE cases ADD COLUMN {col} {ddl}"))
+            # cases created before explicit consent tracking: keep them as given, labelled 'legacy'
+            conn.execute(text(
+                "UPDATE cases SET consent_status='given', consent_method='legacy' "
+                "WHERE consent_given=1 AND consent_status='pending'"
+            ))
+            sig_cols = [row[1] for row in conn.execute(text("PRAGMA table_info(cause_signatures)")).fetchall()]
+            if sig_cols and "answers_digest" not in sig_cols:
+                conn.execute(text("ALTER TABLE cause_signatures ADD COLUMN answers_digest VARCHAR"))
+            if sig_cols and "answers_snapshot" not in sig_cols:
+                conn.execute(text("ALTER TABLE cause_signatures ADD COLUMN answers_snapshot TEXT"))
+            ca_cols = [row[1] for row in conn.execute(text("PRAGMA table_info(cause_assessments)")).fetchall()]
+            if ca_cols and "gemini_status" not in ca_cols:
+                conn.execute(text("ALTER TABLE cause_assessments ADD COLUMN gemini_status VARCHAR DEFAULT 'ok' NOT NULL"))
+            user_cols = [row[1] for row in conn.execute(text("PRAGMA table_info(users)")).fetchall()]
+            if "email" not in user_cols:
+                conn.execute(text("ALTER TABLE users ADD COLUMN email VARCHAR"))
+            if "professional_id" not in user_cols:
+                conn.execute(text("ALTER TABLE users ADD COLUMN professional_id VARCHAR"))
+            if "last_active_at" not in user_cols:
+                conn.execute(text("ALTER TABLE users ADD COLUMN last_active_at DATETIME"))
+            invite_cols = [row[1] for row in conn.execute(text("PRAGMA table_info(case_invites)")).fetchall()]
+            if invite_cols and "expires_at" not in invite_cols:
+                conn.execute(text("ALTER TABLE case_invites ADD COLUMN expires_at DATETIME"))
+            if invite_cols and "source" not in invite_cols:
+                conn.execute(text("ALTER TABLE case_invites ADD COLUMN source VARCHAR DEFAULT 'manual' NOT NULL"))
+            conn.commit()

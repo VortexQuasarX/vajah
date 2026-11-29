@@ -14,6 +14,19 @@ class UserOut(BaseModel):
     role: str
     full_name: str
     district: str
+    email: Optional[str] = None
+    professional_id: Optional[str] = None
+
+
+class SignupRequest(BaseModel):
+    username: str
+    password: str
+    role: Literal["user", "asha", "doctor"] = "user"
+    full_name: str
+    district: str = "Chengalpattu / Pilot"
+    email: Optional[str] = None
+    professional_id: Optional[str] = None
+    invite_code: Optional[str] = None
 
 
 class TokenResponse(BaseModel):
@@ -30,7 +43,7 @@ class CaseCreateRequest(BaseModel):
     sex: Literal["female", "male", "other"]
     respondent_relation: str = "family_member"
     respondent_present_at_death: Optional[bool] = True
-    consent_given: bool = False
+    consent_given: bool = False  # ignored: consent is always asked for, and recorded, by the interview
 
 
 class CaseStatusUpdate(BaseModel):
@@ -70,6 +83,11 @@ class CaseOut(BaseModel):
     respondent_relation: str
     respondent_present_at_death: Optional[bool]
     consent_given: bool
+    consent_status: str = "pending"
+    consent_method: Optional[str] = None
+    consent_given_at: Optional[datetime] = None
+    consent_withdrawn_at: Optional[datetime] = None
+    consent_text_version: Optional[str] = None
     status: str
     sensitivity_flag: str
     death_over_one_year: bool
@@ -127,8 +145,21 @@ class ReadbackResponse(BaseModel):
 class CauseCandidate(BaseModel):
     cause: str
     icd10: str
-    probability: float
+    probability: Optional[float] = None  # only a real model (InterVA5) or legacy demo data has one
+    support: Optional[str] = None  # strong | moderate | weak | none
+    matched_findings: List[str] = []
     rationale: Optional[str] = None
+
+
+class EvidenceSummary(BaseModel):
+    level: str  # insufficient | limited | adequate
+    asked: int
+    answered: int
+    reported: int
+    denied: int
+    unknown: int
+    note: str = ""
+    coverage: str = ""
 
 
 class EvidenceLine(BaseModel):
@@ -149,6 +180,11 @@ class CauseCardOut(BaseModel):
     doctor_override_note: Optional[str] = None
     signed_by: Optional[str] = None
     signed_at: Optional[datetime] = None
+    version: int = 0  # 0 = unsigned, 1 = original signature, 2+ = amended
+    agreement: Optional[str] = None  # full | partial | none | single | undetermined
+    evidence: Optional[EvidenceSummary] = None
+    ai_status: str = "ok"  # ok | no_suggestion | unavailable | skipped
+    answers_intact: Optional[bool] = None  # None = not signed / no fingerprint; False = answers differ from what was signed
 
 
 class DoctorSignRequest(BaseModel):
@@ -197,6 +233,11 @@ class BenefitsVoiceExtraction(BaseModel):
     has_pmsby: bool = False
     has_widow: bool = False
     bank_name: Optional[str] = None
+    has_death_cert: bool = True
+    has_bpl_doc: bool = False
+    has_passbook: bool = True
+    has_fir_pmr: bool = False
+    has_nominee_aadhaar: bool = True
 
 
 class PilotMetricsOut(BaseModel):
@@ -208,3 +249,62 @@ class PilotMetricsOut(BaseModel):
     claims_submitted: int
     claims_paid: int
     total_potential_inr: int
+
+
+class InviteCreateRequest(BaseModel):
+    doctor_username: str
+
+
+class CaseInviteOut(BaseModel):
+    id: str
+    case_id: str
+    doctor_username: str
+    doctor_name: str
+    status: str
+    source: str = "manual"
+    created_at: datetime
+    expires_at: Optional[datetime] = None
+    responded_at: Optional[datetime] = None
+
+
+class DoctorInviteOut(BaseModel):
+    """What a doctor sees about an invite before accepting: deliberately minimal."""
+
+    id: str
+    case_id: str
+    invited_by_name: str
+    age_years: int
+    sex: str
+    status: str
+    created_at: datetime
+    expires_at: Optional[datetime] = None
+
+
+class DoctorOptionOut(BaseModel):
+    """A doctor the case owner can pick, with just enough to choose sensibly."""
+
+    username: str
+    full_name: str
+    district: str
+    same_district: bool
+    active: bool
+    open_cases: int
+    invite_status: Optional[str] = None
+
+
+class CauseAmendRequest(BaseModel):
+    final_cause: str = Field(..., min_length=2, max_length=200)
+    final_icd10: str = Field(..., min_length=2, max_length=16)
+    amendment_reason: str = Field(..., min_length=5, max_length=500)
+    doctor_override_note: Optional[str] = Field(default=None, max_length=500)
+
+
+class CauseSignatureOut(BaseModel):
+    version: int
+    action: str
+    final_cause: str
+    final_icd10: str
+    doctor_override_note: Optional[str] = None
+    amendment_reason: Optional[str] = None
+    signed_by_name: str
+    signed_at: datetime

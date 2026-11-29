@@ -33,6 +33,9 @@ class User(Base):
     role = Column(String, nullable=False)  # 'asha' | 'doctor'
     full_name = Column(String, nullable=False)
     district = Column(String, nullable=False, default="Rohtak")
+    email = Column(String, nullable=True)
+    last_active_at = Column(DateTime, nullable=True)
+    professional_id = Column(String, nullable=True)  # NMC/SMC Reg No for Doctor, ASHA/ABHA Worker ID for Health Worker
     created_at = Column(DateTime, default=_utcnow)
 
 
@@ -48,7 +51,13 @@ class Case(Base):
     sex = Column(String, nullable=False)  # 'female' | 'male' | 'other'
     respondent_relation = Column(String, nullable=False, default="family_member")
     respondent_present_at_death = Column(Boolean, nullable=True)
-    consent_given = Column(Boolean, nullable=False, default=False)
+    consent_given = Column(Boolean, nullable=False, default=False)  # True only while consent is in force
+    consent_status = Column(String, nullable=False, default="pending")  # 'pending'|'given'|'declined'|'withdrawn'
+    consent_method = Column(String, nullable=True)  # 'spoken' | 'typed' | 'seeded' | 'legacy'
+    consent_given_at = Column(DateTime, nullable=True)
+    consent_withdrawn_at = Column(DateTime, nullable=True)
+    consent_text_version = Column(String, nullable=True)
+    consent_text = Column(Text, nullable=True)  # the exact wording the family was shown/told
     consent_audio_path = Column(String, nullable=True)
     status = Column(String, nullable=False, default="in_progress")
     sensitivity_flag = Column(String, nullable=False, default="none")
@@ -112,6 +121,7 @@ class CauseAssessment(Base):
     evidence_lines_json = Column(Text, nullable=False, default="[]")
     disagreement_flag = Column(Boolean, nullable=False, default=False)
     engine_mode = Column(String, nullable=False, default="fallback")
+    gemini_status = Column(String, nullable=False, default="ok")  # ok | no_suggestion | unavailable | skipped
     final_cause = Column(String, nullable=True)
     final_icd10 = Column(String, nullable=True)
     doctor_override_note = Column(Text, nullable=True)
@@ -137,3 +147,67 @@ class BenefitClaim(Base):
     updated_at = Column(DateTime, default=_utcnow, onupdate=_utcnow)
 
     case = relationship("Case", back_populates="benefit_claims")
+
+
+class CaseInvite(Base):
+    """A case owner's invitation for a specific doctor to review/sign one case."""
+
+    __tablename__ = "case_invites"
+    __table_args__ = (UniqueConstraint("case_id", "doctor_id", name="uq_case_doctor_invite"),)
+
+    id = Column(String, primary_key=True, default=_uuid)
+    case_id = Column(String, ForeignKey("cases.id"), nullable=False, index=True)
+    doctor_id = Column(String, ForeignKey("users.id"), nullable=False, index=True)
+    invited_by = Column(String, ForeignKey("users.id"), nullable=False)
+    status = Column(String, nullable=False, default="pending")  # 'pending' | 'accepted' | 'declined' | 'revoked' | 'expired'
+    created_at = Column(DateTime, default=_utcnow)
+    responded_at = Column(DateTime, nullable=True)
+    expires_at = Column(DateTime, nullable=True)
+    source = Column(String, nullable=False, default="manual")  # 'manual' | 'auto' | 'escalation'
+
+    doctor = relationship("User", foreign_keys=[doctor_id])
+    inviter = relationship("User", foreign_keys=[invited_by])
+    case = relationship("Case")
+
+
+class CauseSignature(Base):
+    """Append-only history of every signature and amendment of a case's cause of death."""
+
+    __tablename__ = "cause_signatures"
+    __table_args__ = (UniqueConstraint("case_id", "version", name="uq_case_signature_version"),)
+
+    id = Column(String, primary_key=True, default=_uuid)
+    case_id = Column(String, ForeignKey("cases.id"), nullable=False, index=True)
+    version = Column(Integer, nullable=False)  # 1 = original signature, 2+ = amendments
+    action = Column(String, nullable=False)  # 'sign' | 'amend'
+    final_cause = Column(String, nullable=False)
+    final_icd10 = Column(String, nullable=False)
+    doctor_override_note = Column(Text, nullable=True)
+    amendment_reason = Column(Text, nullable=True)
+    answers_digest = Column(String, nullable=True)  # sha256 of the WHO answers as the doctor saw them
+    answers_snapshot = Column(Text, nullable=True)  # the same answers, so a change can be examined
+    signed_by = Column(String, ForeignKey("users.id"), nullable=False)
+    signed_at = Column(DateTime, default=_utcnow, nullable=False)
+
+    signer = relationship("User", foreign_keys=[signed_by])
+
+
+class AuthSession(Base):
+    """One signed-in browser session. Access tokens are only valid while their session is active."""
+
+    __tablename__ = "auth_sessions"
+
+    id = Column(String, primary_key=True, default=_uuid)  # carried in the access token as 'sid'
+    user_id = Column(String, ForeignKey("users.id"), nullable=False, index=True)
+    refresh_hash = Column(String, nullable=False, index=True)  # sha256 of the current refresh token
+    prev_refresh_hash = Column(String, nullable=True, index=True)  # the one before, to spot token reuse
+    rotated_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=_utcnow, nullable=False)
+    last_used_at = Column(DateTime, default=_utcnow, nullable=False)
+    expires_at = Column(DateTime, nullable=False)  # absolute limit; sliding use never extends it
+    revoked_at = Column(DateTime, nullable=True)
+    revoked_reason = Column(String, nullable=True)
+    ip = Column(String, nullable=True)
+    user_agent = Column(String, nullable=True)
+
+    user = relationship("User", foreign_keys=[user_id])

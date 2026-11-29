@@ -1,0 +1,83 @@
+# CI/CD
+
+Two GitHub Actions workflows in `.github/workflows/`.
+
+## How it works
+
+| Workflow | Trigger | What it does |
+|---|---|---|
+| `ci.yml` | every pull request; push to `main` and `sesha` | **backend**: Python 3.12 + uv, `uv sync --frozen`, `pytest -q`. **frontend**: Node 20, `npm ci`, `npm run lint`, `npm run build`, `npx tsc --noEmit`. Superseded runs on the same ref are cancelled. |
+| `docker-publish.yml` | push to `main`; tags `v*.*.*` (never PRs) | Runs `ci.yml` first; only if both jobs pass, builds and pushes the two images to Docker Hub (linux/amd64) with GitHub Actions layer cache. |
+
+Pushes to `main` therefore run the tests once, inside `docker-publish.yml` (not twice).
+
+## One-time setup
+
+GitHub repo, Settings, Secrets and variables, Actions:
+
+1. Secret `DOCKERHUB_USERNAME`: your Docker Hub username.
+2. Secret `DOCKERHUB_TOKEN`: a Docker Hub **access token** with **Read & Write** scope (Docker Hub, Account settings, Personal access tokens). Do not use your password.
+3. Optional repository **variable** (not secret) `NEXT_PUBLIC_API_URL`: the public URL of the backend as seen from the user's browser, e.g. `https://api.example.com`. Default if unset: `http://localhost:8001`.
+
+Recommended: Settings, Branches, add a protection rule for `main` requiring the checks "Backend tests" and "Frontend checks" and a PR before merging. Note that the repo remote `origin` is `the-seshasai/vajah`; the workflows run in whichever repo they are pushed to, and the secrets must be set there.
+
+## Releasing
+
+```
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+## Releasing from your own machine (no GitHub needed)
+
+`scripts/release.sh` runs the same checks as CI, builds both images, and can upload them with the account you are
+logged into (`docker login`). Nothing is uploaded unless you pass `--push`.
+
+```bash
+scripts/release.sh                              # backend tests, frontend lint/build/type check, build both images
+scripts/release.sh --push                       # ... and push to Docker Hub (needs a clean git tree)
+scripts/release.sh --push --version v1.0.0      # also tag the images v1.0.0
+NEXT_PUBLIC_API_URL=https://api.example.org scripts/release.sh --push   # frontend API URL baked into the image
+```
+
+Tags: `sha-<commit>` always, `<version>` with `--version`, and `latest` on the `main` branch (or with `--latest`).
+The Docker Hub account is the one you are logged in as (override with `--user NAME`). The script never stores or prints
+credentials. A local `docker login` is used only by this script; GitHub Actions cannot use it, so the automated pipeline
+still needs the `DOCKERHUB_USERNAME` / `DOCKERHUB_TOKEN` repository secrets.
+
+## Images and tags
+
+`<DOCKERHUB_USERNAME>/vajah-backend` and `<DOCKERHUB_USERNAME>/vajah-frontend`
+
+- push to `main`: `latest`, `sha-<short sha>`
+- tag `v1.2.3`: `1.2.3`, `1.2`, `1` (the `1` tag is skipped for `v0.*`), plus `sha-<short sha>`
+
+## Running the images
+
+```
+docker run -d -p 8001:8001 -v vajah_data:/data \
+  -e JWT_SECRET=... -e AUDIO_ENCRYPTION_KEY=... \
+  -e SARVAM_API_KEY=... -e GEMINI_API_KEY=... \
+  -e COOKIE_SECURE=true -e PRIVILEGED_SIGNUP_CODE=... -e SEED_DEMO_DATA=false \
+  -e CORS_ORIGINS=https://app.example.com \
+  -e DATABASE_URL=sqlite:////data/vajah.db -e ENCRYPTED_AUDIO_DIR=/data/encrypted_audio \
+  <user>/vajah-backend:latest
+
+docker run -d -p 3000:3000 <user>/vajah-frontend:latest
+```
+
+Backend settings (authoritative list: `backend/app/config.py`): `JWT_SECRET` (32+ chars; if unset a random one is generated inside the container and sessions break on every recreate), `AUDIO_ENCRYPTION_KEY` (Fernet key; if unset a key is generated in the container and **previously stored audio becomes unreadable if the container is recreated**), `SARVAM_API_KEY`, `GEMINI_API_KEY`, optional `OPENAI_API_KEY`, `COOKIE_SECURE=true` behind HTTPS, `PRIVILEGED_SIGNUP_CODE` (empty disables ASHA/doctor self-signup), `SEED_DEMO_DATA=false` (default is true, which creates demo accounts with published passwords), `CORS_ORIGINS`, `DATABASE_URL`, `ENCRYPTED_AUDIO_DIR`. Generate a Fernet key with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`.
+
+`docker compose up --build` works locally and reads the same variables from your shell or a root `.env` (compose no longer hardcodes a JWT secret). Data lives in the `backend_data` volume mounted at `/data`.
+
+## Frontend API URL is baked in at build time
+
+`NEXT_PUBLIC_API_URL` is inlined into the JavaScript bundle by `next build`. Changing it at `docker run` has no effect; rebuild (change the repo variable and re-run the workflow, or `docker build --build-arg NEXT_PUBLIC_API_URL=...`). One published frontend image serves one backend URL.
+
+## Limitations
+
+- amd64 only. arm64 would need QEMU emulation, making the Next.js build several times slower; add `linux/arm64` to `platforms` if you need it (e.g. Apple Silicon servers).
+- SQLite: run a single backend replica; back up the `/data` volume.
+- Images are not vulnerability-scanned and not signed.
+- The workflows have not been run on GitHub by the author; first run may need small fixes.
+- Forks' PRs run CI but never see Docker Hub secrets; publishing is skipped for them.

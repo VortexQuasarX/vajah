@@ -34,9 +34,12 @@ def test_phase1_five_question_voice_loop():
         case_id = case_res.json()["id"]
         assert len(case_res.json()["who_answers"]) >= 5
 
+        # Vajah first asks for consent; only a clear yes starts the questions
         start_res = client.post(f"/api/interview/{case_id}/start", headers=headers)
         assert start_res.status_code == 200
-        assert start_res.json()["next_who_question_id"] == "Id10019"
+        assert start_res.json()["next_who_question_id"] is None
+        consent_res = client.post(f"/api/interview/{case_id}/turn", headers=headers, data={"text_input": "yes"})
+        assert consent_res.json()["next_who_question_id"] == "Id10019"
 
         # 0. Death timing -> recent
         r0 = client.post(f"/api/interview/{case_id}/turn", headers=headers, data={"text_input": "no, it happened last week", "current_question_id": "Id10019"})

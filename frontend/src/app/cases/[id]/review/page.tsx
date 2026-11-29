@@ -8,12 +8,16 @@ import TopNav from "@/components/TopNav";
 import AudioPlayer from "@/components/AudioPlayer";
 import MicButton from "@/components/MicButton";
 import WhoFieldTracker from "@/components/WhoFieldTracker";
+import InviteDoctorPanel from "@/components/InviteDoctorPanel";
+import WithdrawConsentButton from "@/components/WithdrawConsentButton";
+import { useRouter } from "next/navigation";
 import { confirmOrCorrectReadback, fetchReadback, getCase } from "@/lib/api";
 import { WhoAnswer } from "@/lib/types";
 
 export default function ReadbackReviewPage() {
   const params = useParams<{ id: string }>();
   const caseId = params.id;
+  const router = useRouter();
 
   const [summaryHi, setSummaryHi] = useState("");
   const [audioB64, setAudioB64] = useState<string | null>(null);
@@ -21,6 +25,7 @@ export default function ReadbackReviewPage() {
   const [confirmed, setConfirmed] = useState(false);
   const [whoAnswers, setWhoAnswers] = useState<WhoAnswer[]>([]);
   const [busy, setBusy] = useState(false);
+  const [signed, setSigned] = useState(false);
 
   useEffect(() => {
     const load = async () => {
@@ -28,6 +33,7 @@ export default function ReadbackReviewPage() {
       try {
         const [c, res] = await Promise.all([getCase(caseId), fetchReadback(caseId)]);
         setLangCode(c.language_code || "ta-IN");
+        setSigned(c.status === "signed");
         setSummaryHi(res.summary_hi);
         setAudioB64(res.audio_b64 || null);
         setConfirmed(res.readback_confirmed);
@@ -92,7 +98,11 @@ export default function ReadbackReviewPage() {
           <div className="space-y-2.5 rounded-2xl border border-emerald-300 bg-emerald-50 p-4 text-center">
             <div className="flex items-center justify-center gap-2 text-sm font-semibold text-emerald-900">
               <CheckCircle2 className="h-5 w-5 text-emerald-600" />
-              <span>Confirmed by family — ready for doctor review.</span>
+              <span>
+                {signed
+                  ? "Signed by a doctor — these answers are now locked."
+                  : "Confirmed by family — ready for doctor review."}
+              </span>
             </div>
             <div className="grid grid-cols-2 gap-2">
               <Link
@@ -120,18 +130,34 @@ export default function ReadbackReviewPage() {
           </button>
         )}
 
-        <div className="space-y-2 rounded-2xl border border-stone-200 bg-white p-4">
-          <p className="text-xs font-medium text-slate-600">
-            Want to correct anything? Speak or type below (e.g. &quot;Kaichal illa&quot; / &quot;No fever&quot;):
-          </p>
-          <MicButton
-            disabled={busy}
-            onAudioCaptured={(blob) => handleCorrection({ audioBlob: blob })}
-            onTextSubmit={(txt) => handleCorrection({ textInput: txt })}
-          />
-        </div>
+        {signed ? (
+          <div className="rounded-2xl border border-stone-300 bg-white p-4 text-xs text-slate-700">
+            <p className="font-semibold text-slate-900">Answers can no longer be changed.</p>
+            <p className="mt-1">
+              A doctor has signed this case, so the recorded answers are locked. If something is wrong, please ask the
+              doctor to amend the cause of death.
+            </p>
+          </div>
+        ) : (
+          <>
+            <div className="space-y-2 rounded-2xl border border-stone-200 bg-white p-4">
+              <p className="text-xs font-medium text-slate-600">
+                Want to correct anything? Speak or type below (e.g. &quot;Kaichal illa&quot; / &quot;No fever&quot;):
+              </p>
+              <MicButton
+                disabled={busy}
+                onAudioCaptured={(blob) => handleCorrection({ audioBlob: blob })}
+                onTextSubmit={(txt) => handleCorrection({ textInput: txt })}
+              />
+            </div>
+
+            <InviteDoctorPanel caseId={caseId} />
+          </>
+        )}
 
         <WhoFieldTracker answers={whoAnswers} />
+
+        <WithdrawConsentButton caseId={caseId} onWithdrawn={() => router.push("/")} className="pt-2 text-center" />
       </div>
     </div>
   );

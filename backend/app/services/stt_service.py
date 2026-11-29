@@ -14,8 +14,8 @@ async def transcribe_audio(
     language_code: str = "ta-IN",
 ) -> Tuple[str, str]:
     """
-    Transcribe Tamil, Tanglish, or English audio using Sarvam AI STT as primary,
-    falling back to OpenAI Whisper if Sarvam fails or is unconfigured.
+    Transcribe Tamil, Tanglish, or English audio using Sarvam AI STT,
+    falling back to Gemini Audio transcription, then OpenAI Whisper.
     Returns (transcript_text, provider_name).
     """
     sarvam_lang = "en-IN" if language_code == "en-IN" else "ta-IN"
@@ -42,7 +42,33 @@ async def transcribe_audio(
                 if transcript:
                     return transcript, "sarvam"
         except Exception as exc:
-            logger.warning("Sarvam STT failed, trying Whisper fallback: %s", exc)
+            logger.warning("Sarvam STT failed, trying fallback: %s", exc)
+
+    # Gemini 3.5 Flash Lite Audio transcription fallback using the user's GEMINI_API_KEY
+    if settings.gemini_api_key and not settings.gemini_api_key.startswith("your_"):
+        try:
+            from google import genai
+            from google.genai import types
+            client = genai.Client(api_key=settings.gemini_api_key)
+            audio_part = types.Part.from_bytes(
+                data=audio_bytes,
+                mime_type="audio/webm",
+            )
+            prompt = (
+                "Listen to this audio carefully and transcribe exactly what the speaker says. "
+                "The language can be Tamil, Tanglish, Hindi, or English. "
+                "Output only the transcribed words in plain text. "
+                "If the audio is silent or unintelligible noise, reply with an empty string."
+            )
+            response = client.models.generate_content(
+                model=settings.gemini_model,
+                contents=[audio_part, prompt],
+            )
+            text = (response.text or "").strip()
+            if text and not text.lower().startswith("silence") and not text.lower().startswith("empty"):
+                return text, "gemini_audio"
+        except Exception as exc:
+            logger.warning("Gemini Audio STT failed: %s", exc)
 
     if settings.openai_api_key:
         try:
