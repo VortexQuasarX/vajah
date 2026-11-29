@@ -51,6 +51,18 @@ class Settings(BaseSettings):
     invite_max_escalations: int = 5
     invite_sweep_seconds: int = 60
 
+    # Demo accounts/cases have passwords published in the README. Turn this off outside development.
+    seed_demo_data: bool = True
+
+    # Sessions: short-lived access token + rotating refresh token kept in an HttpOnly cookie.
+    access_token_minutes: int = 15
+    session_idle_minutes: int = 120  # sign-in is required again after this long without activity
+    session_max_hours: int = 12  # hard limit on a session, however active
+    refresh_reuse_grace_seconds: int = 15  # tolerates two browser tabs refreshing at the same moment
+    refresh_cookie_name: str = "vajah_refresh"
+    cookie_secure: bool = False  # set COOKIE_SECURE=true behind HTTPS
+    cookie_samesite: str = "lax"  # "none" (with COOKIE_SECURE=true) only if the app and API are on different sites
+
     audio_encryption_key: str = ""
     jwt_secret: str = ""
     database_url: str = f"sqlite:///{(BACKEND_DIR / 'vajah.db').as_posix()}"

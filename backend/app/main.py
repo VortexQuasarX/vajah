@@ -11,6 +11,7 @@ from app.database import SessionLocal, engine, init_db
 from app.routers import auth, cases, claims, interview, invites
 from app.seed import seed_default_users, seed_demo_cases
 from app.services.assignment_service import expire_overdue_invites
+from app.services.session_service import purge_old_sessions
 
 logger = logging.getLogger(__name__)
 
@@ -21,6 +22,7 @@ def _sweep_overdue_invites() -> None:
     db = _self.SessionLocal()
     try:
         expire_overdue_invites(db)
+        purge_old_sessions(db)
     finally:
         db.close()
 
@@ -40,8 +42,13 @@ async def lifespan(app: FastAPI):
     init_db()
     db = SessionLocal()
     try:
-        seed_default_users(db)
-        seed_demo_cases(db)
+        if settings.seed_demo_data:
+            logger.warning(
+                "Demo accounts with publicly known passwords are enabled (SEED_DEMO_DATA). "
+                "Set SEED_DEMO_DATA=false for any real deployment."
+            )
+            seed_default_users(db)
+            seed_demo_cases(db)
     finally:
         db.close()
     sweeper = asyncio.create_task(_invite_sweeper())

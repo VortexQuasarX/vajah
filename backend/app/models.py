@@ -187,3 +187,24 @@ class CauseSignature(Base):
     signed_at = Column(DateTime, default=_utcnow, nullable=False)
 
     signer = relationship("User", foreign_keys=[signed_by])
+
+
+class AuthSession(Base):
+    """One signed-in browser session. Access tokens are only valid while their session is active."""
+
+    __tablename__ = "auth_sessions"
+
+    id = Column(String, primary_key=True, default=_uuid)  # carried in the access token as 'sid'
+    user_id = Column(String, ForeignKey("users.id"), nullable=False, index=True)
+    refresh_hash = Column(String, nullable=False, index=True)  # sha256 of the current refresh token
+    prev_refresh_hash = Column(String, nullable=True, index=True)  # the one before, to spot token reuse
+    rotated_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=_utcnow, nullable=False)
+    last_used_at = Column(DateTime, default=_utcnow, nullable=False)
+    expires_at = Column(DateTime, nullable=False)  # absolute limit; sliding use never extends it
+    revoked_at = Column(DateTime, nullable=True)
+    revoked_reason = Column(String, nullable=True)
+    ip = Column(String, nullable=True)
+    user_agent = Column(String, nullable=True)
+
+    user = relationship("User", foreign_keys=[user_id])

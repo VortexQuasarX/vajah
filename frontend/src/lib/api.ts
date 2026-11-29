@@ -16,14 +16,22 @@ import {
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8001";
 
+// The short-lived access token lives only in memory. It is never written to localStorage, so a script
+// running on the page cannot read and reuse it. A refresh token in an HttpOnly cookie (which scripts also
+// cannot read) lets the app quietly get a fresh access token after a reload or when the old one expires.
+let accessToken: string | null = null;
+let refreshInFlight: Promise<User | null> | null = null;
+
 function getToken(): string | null {
-  if (typeof window === "undefined") return null;
-  return localStorage.getItem("vajah_token");
+  return accessToken;
 }
 
 export function saveAuth(token: string, user: User) {
-  localStorage.setItem("vajah_token", token);
+  accessToken = token;
+  if (typeof window === "undefined") return;
+  // Only the (non-secret) profile is kept, to show the right screens quickly.
   localStorage.setItem("vajah_user", JSON.stringify(user));
+  localStorage.removeItem("vajah_token"); // tokens used to be stored here; remove any leftover
 }
 
 export function getStoredUser(): User | null {
@@ -33,20 +41,75 @@ export function getStoredUser(): User | null {
 }
 
 export function clearAuth() {
+  accessToken = null;
+  if (typeof window === "undefined") return;
   localStorage.removeItem("vajah_token");
   localStorage.removeItem("vajah_user");
 }
 
-async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const token = getToken();
-  const headers = new Headers(init.headers || {});
-  if (token) headers.set("Authorization", `Bearer ${token}`);
-  if (!(init.body instanceof FormData) && !headers.has("Content-Type")) {
-    headers.set("Content-Type", "application/json");
+/** Ask the server for a new access token using the refresh cookie. Resolves to the user, or null if signed out. */
+export function restoreSession(): Promise<User | null> {
+  if (!refreshInFlight) {
+    refreshInFlight = (async () => {
+      try {
+        const res = await fetch(`${API_BASE}/api/auth/refresh`, { method: "POST", credentials: "include" });
+        if (!res.ok) {
+          clearAuth();
+          return null;
+        }
+        const data = (await res.json()) as { access_token: string; user: User };
+        saveAuth(data.access_token, data.user);
+        return data.user;
+      } catch {
+        return null; // offline: keep whatever we have
+      } finally {
+        refreshInFlight = null;
+      }
+    })();
   }
-  const res = await fetch(`${API_BASE}${path}`, { ...init, headers });
-  if (res.status === 401 && path !== "/api/auth/login") {
+  return refreshInFlight;
+}
+
+export async function logout(): Promise<void> {
+  try {
+    await fetch(`${API_BASE}/api/auth/logout`, { method: "POST", credentials: "include" });
+  } catch {
+    // offline: still forget the local state below
+  }
+  clearAuth();
+}
+
+export async function logoutEverywhere(): Promise<void> {
+  try {
+    await apiFetch<{ sessions_ended: number }>("/api/auth/logout-all", { method: "POST" });
+  } finally {
     clearAuth();
+  }
+}
+
+async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const isAuthPath = path.startsWith("/api/auth/") && path !== "/api/auth/logout-all";
+  // After a page reload there is no token in memory yet: get one from the refresh cookie first.
+  if (!getToken() && !isAuthPath) await restoreSession();
+
+  const send = () => {
+    const headers = new Headers(init.headers || {});
+    const token = getToken();
+    if (token) headers.set("Authorization", `Bearer ${token}`);
+    if (!(init.body instanceof FormData) && !headers.has("Content-Type")) {
+      headers.set("Content-Type", "application/json");
+    }
+    return fetch(`${API_BASE}${path}`, { ...init, headers, credentials: isAuthPath ? "include" : init.credentials });
+  };
+
+  let res = await send();
+  if (res.status === 401 && !isAuthPath) {
+    // The short-lived token expired (or the session ended): try once to get a new one, then retry.
+    if (await restoreSession()) res = await send();
+  }
+  if (res.status === 401 && !isAuthPath) {
+    clearAuth();
+    if (typeof window !== "undefined" && window.location.pathname !== "/") window.location.assign("/");
     throw new Error("Session expired. Please sign in again.");
   }
   if (!res.ok) {

@@ -15,13 +15,30 @@ import {
   Globe,
 } from "lucide-react";
 import {
-  clearAuth,
   listCases,
   login,
+  logout,
+  logoutEverywhere,
+  restoreSession,
   signup,
 } from "@/lib/api";
 import DoctorInvitesInbox from "@/components/DoctorInvitesInbox";
 import { CaseItem, User } from "@/lib/types";
+
+// Demo sign-ins (published in the README) are a development convenience. Set NEXT_PUBLIC_DEMO_LOGINS=false
+// to hide them and stop pre-filling the sign-in form.
+const DEMO_LOGINS = process.env.NEXT_PUBLIC_DEMO_LOGINS !== "false";
+
+const PASSWORD_MIN = 8;
+
+function passwordProblem(pw: string, username: string): string | null {
+  if (pw.length < PASSWORD_MIN) return `Use at least ${PASSWORD_MIN} characters`;
+  if (username.trim().length >= 4 && pw.toLowerCase().includes(username.trim().toLowerCase())) {
+    return "Don't include your username";
+  }
+  if (/^(.)\1+$/.test(pw)) return "Don't repeat one character";
+  return null;
+}
 
 export default function HomePage() {
   const [mounted, setMounted] = useState(false);
@@ -34,8 +51,8 @@ export default function HomePage() {
   const [authMode, setAuthMode] = useState<"login" | "signup">("login");
   const [selectedRole, setSelectedRole] = useState<"user" | "doctor">("user");
   const [preferredLang, setPreferredLang] = useState<string>("ta-IN");
-  const [username, setUsername] = useState("user_family");
-  const [password, setPassword] = useState("user123");
+  const [username, setUsername] = useState(DEMO_LOGINS ? "user_family" : "");
+  const [password, setPassword] = useState(DEMO_LOGINS ? "user123" : "");
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [district, setDistrict] = useState("Chengalpattu / Pilot");
@@ -44,27 +61,31 @@ export default function HomePage() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
-  // Safe client-side mount & auth retrieval
+  // On load, get a fresh access token from the refresh cookie (tokens are not kept in localStorage).
   useEffect(() => {
-    setMounted(true);
-    const raw = localStorage.getItem("vajah_user");
-    if (raw) {
-      try {
-        const parsed = JSON.parse(raw);
-        setUser(parsed);
-        listCases()
-          .then((data) => setCases(Array.isArray(data) ? data : []))
-          .catch(() => setCases([]));
-      } catch {
-        setUser(null);
-      }
-    } else {
-      setUser(null);
-    }
+    let cancelled = false;
+    restoreSession()
+      .then((restored) => {
+        if (cancelled) return;
+        setUser(restored);
+        if (restored) {
+          listCases()
+            .then((data) => setCases(Array.isArray(data) ? data : []))
+            .catch(() => setCases([]));
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setMounted(true);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  const handleSelectRole = (role: "user" | "doctor") => {
+  const handleSelectRole = (role: "user" | "doctor", mode: "login" | "signup" = authMode) => {
     setSelectedRole(role);
+    // Never pre-fill credentials on the sign-up form, and only on sign-in when demo logins are enabled.
+    if (mode === "signup" || !DEMO_LOGINS) return;
     if (role === "user") {
       setUsername("user_family");
       setPassword("user123");
@@ -76,6 +97,13 @@ export default function HomePage() {
 
   const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (authMode === "signup") {
+      const problem = passwordProblem(password, username);
+      if (problem) {
+        setError(problem);
+        return;
+      }
+    }
     setError("");
     setLoading(true);
     try {
@@ -105,8 +133,15 @@ export default function HomePage() {
     }
   };
 
-  const handleLogout = () => {
-    clearAuth();
+  const handleLogout = async () => {
+    await logout();
+    setUser(null);
+    setCases([]);
+  };
+
+  const handleLogoutEverywhere = async () => {
+    if (!window.confirm("Sign out of all devices where this account is signed in?")) return;
+    await logoutEverywhere().catch(() => undefined);
     setUser(null);
     setCases([]);
   };
@@ -144,7 +179,7 @@ export default function HomePage() {
                 onClick={() => {
                   setAuthMode("login");
                   setError("");
-                  handleSelectRole(selectedRole);
+                  handleSelectRole(selectedRole, "login");
                 }}
                 className={`flex-1 rounded-lg py-2 text-xs font-semibold transition ${
                   authMode === "login"
@@ -159,6 +194,8 @@ export default function HomePage() {
                 onClick={() => {
                   setAuthMode("signup");
                   setError("");
+                  setUsername("");
+                  setPassword("");
                 }}
                 className={`flex-1 rounded-lg py-2 text-xs font-semibold transition ${
                   authMode === "signup"
@@ -238,7 +275,7 @@ export default function HomePage() {
             </div>
 
             {/* 2 Sample Demos Info Box */}
-            {authMode === "login" && (
+            {authMode === "login" && DEMO_LOGINS && (
               <div className="mb-4 rounded-xl bg-stone-50 p-2.5 text-[11px] text-slate-600 border border-stone-200 space-y-1">
                 <div className="font-semibold text-slate-700">Sample Demo Accounts (Click to test):</div>
                 <div
@@ -342,9 +379,22 @@ export default function HomePage() {
                   required
                   type="password"
                   value={password}
+                  minLength={authMode === "signup" ? PASSWORD_MIN : undefined}
+                  autoComplete={authMode === "signup" ? "new-password" : "current-password"}
                   onChange={(e) => setPassword(e.target.value)}
                   className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
                 />
+                {authMode === "signup" && (
+                  <p
+                    className={`mt-1 text-[11px] ${
+                      password && passwordProblem(password, username) ? "text-rose-600" : "text-slate-500"
+                    }`}
+                  >
+                    {password
+                      ? passwordProblem(password, username) ?? "Long enough. Very common passwords are still rejected when you register."
+                      : `At least ${PASSWORD_MIN} characters. A few words you can remember work well, e.g. "blue mango tree 2026".`}
+                  </p>
+                )}
               </div>
 
               {selectedRole === "user" && (
@@ -409,12 +459,21 @@ export default function HomePage() {
             {user.professional_id ? ` · ${user.professional_id}` : ""}
           </p>
         </div>
-        <button
-          onClick={handleLogout}
-          className="inline-flex items-center gap-1 rounded-full border border-stone-300 bg-white px-3 py-1.5 text-xs text-slate-700 hover:bg-stone-50"
-        >
-          <LogOut className="h-3.5 w-3.5" /> Logout
-        </button>
+        <div className="flex flex-col items-end gap-1">
+          <button
+            onClick={handleLogout}
+            className="inline-flex items-center gap-1 rounded-full border border-stone-300 bg-white px-3 py-1.5 text-xs text-slate-700 hover:bg-stone-50"
+          >
+            <LogOut className="h-3.5 w-3.5" /> Logout
+          </button>
+          <button
+            type="button"
+            onClick={handleLogoutEverywhere}
+            className="text-[11px] text-slate-500 underline hover:text-slate-800"
+          >
+            Sign out of all devices
+          </button>
+        </div>
       </div>
 
       {/* ------------------------------------------------------------ */}
