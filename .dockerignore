@@ -1,0 +1,12 @@
+# Root-level safety net (compose builds use ./backend and ./frontend as contexts)
+.env
+.env.*
+**/.env
+**/.env.*
+**/.local_*
+**/*.db
+**/encrypted_audio/
+**/node_modules/
+**/.next/
+**/.venv/
+.git

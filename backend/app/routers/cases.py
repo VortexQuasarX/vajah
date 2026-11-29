@@ -34,6 +34,13 @@ from app.services.gemini_service import (
     rank_causes_with_gemini,
 )
 from app.services.answers_integrity import snapshot_answers
+from app.services.cause_engine import (
+    UNDETERMINED,
+    assess_evidence,
+    compare_sources,
+    evidence_lines_from_answers,
+    sanitize_ai_result,
+)
 from app.services.interva_service import run_interva5
 from app.services.stt_service import transcribe_audio
 from app.services.tts_service import synthesize_speech_b64
@@ -381,6 +388,11 @@ def _serialize_cause_card(ca: CauseAssessment) -> CauseCardOut:
         signed_at=ca.signed_at,
         version=_current_version(ca),
         answers_intact=_answers_intact(ca),
+        agreement=compare_sources(
+            json.loads(ca.interva_top3_json or "[]"), json.loads(ca.gemini_top3_json or "[]")
+        ),
+        evidence=assess_evidence(ca.case.who_answers).as_dict() if ca.case is not None else None,
+        ai_status=ca.gemini_status or "ok",
     )
 
 
@@ -419,16 +431,32 @@ async def compute_cause_card(
         if t.speaker == "family" and t.transcript_text
     ]
 
-    interva_top3, engine_mode = run_interva5(
-        who_map, case.age_years, case.sex, sensitivity_flag=case.sensitivity_flag
-    )
-    gemini_res = await rank_causes_with_gemini(case.age_years, case.sex, who_summary, family_turns)
-    gemini_top3 = gemini_res.get("top3", [])
-    evidence_lines = gemini_res.get("evidence_lines", [])
+    labels = {q["who_question_id"]: q["label"] for q in load_who_questions()}
+    evidence = assess_evidence(case.who_answers)
 
-    top_interva_icd = (interva_top3[0]["icd10"] if interva_top3 else "").split(".")[0]
-    top_gemini_icd = (gemini_top3[0]["icd10"] if gemini_top3 else "").split(".")[0]
-    disagreement = bool(top_interva_icd and top_gemini_icd and top_interva_icd != top_gemini_icd)
+    if evidence.level == "insufficient":
+        # Nothing was reported: say so rather than ask either engine to guess.
+        interva_top3, engine_mode = [dict(UNDETERMINED)], "insufficient"
+        gemini_top3, ai_status, evidence_lines = [], "skipped", []
+    else:
+        interva_top3, engine_mode = run_interva5(
+            who_map, case.age_years, case.sex, sensitivity_flag=case.sensitivity_flag, labels=labels
+        )
+        raw_ai = await rank_causes_with_gemini(case.age_years, case.sex, who_summary, family_turns)
+        if raw_ai is None:
+            gemini_top3, ai_lines, ai_status = [], [], "unavailable"
+        else:
+            clean = sanitize_ai_result(raw_ai, family_turns)
+            gemini_top3, ai_lines = clean["top3"], clean["evidence_lines"]
+            ai_status = "ok" if gemini_top3 else "no_suggestion"
+        evidence_lines, seen = [], set()
+        for line in evidence_lines_from_answers(case.who_answers) + ai_lines:
+            key = (line["turn_id"], line["quote"])
+            if key not in seen:
+                seen.add(key)
+                evidence_lines.append(line)
+
+    disagreement = compare_sources(interva_top3, gemini_top3) == "none"
 
     ca = db.query(CauseAssessment).filter(CauseAssessment.case_id == case.id).first()
     if not ca:
@@ -440,6 +468,7 @@ async def compute_cause_card(
     ca.evidence_lines_json = json.dumps(evidence_lines, ensure_ascii=False)
     ca.disagreement_flag = disagreement
     ca.engine_mode = engine_mode
+    ca.gemini_status = ai_status
     db.commit()
     db.refresh(ca)
     return _serialize_cause_card(ca)

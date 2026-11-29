@@ -14,6 +14,7 @@ import {
   ArrowRight,
 } from "lucide-react";
 import TopNav from "@/components/TopNav";
+import CauseCandidateItem from "@/components/CauseCandidateItem";
 import CauseHistoryPanel from "@/components/CauseHistoryPanel";
 import {
   amendCause,
@@ -124,7 +125,7 @@ export default function DoctorCauseCardPage() {
               Doctor Clinical Cause Review
             </h1>
             <p className="text-xs text-slate-500">
-              WHO 2022 Verbal Autopsy · InterVA5 & Gemini dual validation
+              WHO 2022 screening form · decision support for the physician
             </p>
           </div>
           <button
@@ -232,13 +233,40 @@ export default function DoctorCauseCardPage() {
           />
         )}
 
+        {/* How much the answers can support: be upfront about data quality and what this tool is */}
+        {card?.evidence && (
+          <div
+            className={`no-print rounded-2xl border p-4 text-xs shadow-xs ${
+              card.evidence.level === "insufficient"
+                ? "border-rose-300 bg-rose-50 text-rose-950"
+                : card.evidence.level === "limited"
+                ? "border-amber-300 bg-amber-50 text-amber-950"
+                : "border-stone-200 bg-white text-slate-800"
+            }`}
+          >
+            <p className="font-semibold">
+              {card.evidence.level === "insufficient"
+                ? "Not enough information to suggest a cause"
+                : card.evidence.level === "limited"
+                ? "Limited information — treat suggestions with extra caution"
+                : "Screening suggestions (decision support only)"}
+            </p>
+            <p className="mt-1">{card.evidence.note}</p>
+            <p className="mt-1 text-[11px] opacity-80">
+              Answered {card.evidence.answered} of {card.evidence.asked} questions · Reported {card.evidence.reported} ·
+              Denied {card.evidence.denied} · Don&apos;t know {card.evidence.unknown}. {card.evidence.coverage}. A physician
+              makes the decision.
+            </p>
+          </div>
+        )}
+
         {/* Disagreement Warning */}
         {card?.disagreement_flag && (
           <div className="flex items-start gap-2.5 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950 shadow-xs">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
             <div>
-              <p className="font-semibold">Algorithm Disagreement Flagged</p>
-              <p className="text-slate-600">InterVA5 and Gemini top causes differ. Please check testimony quotes before signing.</p>
+              <p className="font-semibold">The two sources disagree</p>
+              <p className="text-slate-600">The screening rules and the AI suggest different leading causes. Please check the family&apos;s own words before signing.</p>
             </div>
           </div>
         )}
@@ -249,7 +277,11 @@ export default function DoctorCauseCardPage() {
             <div className="flex items-center justify-between">
               <span className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-700">
                 <Stethoscope className="h-4 w-4 text-emerald-700" />
-                InterVA5 Probabilistic Causes
+                {card.engine_mode === "openva_r"
+                  ? "InterVA5 (partial questionnaire)"
+                  : card.engine_mode === "insufficient"
+                  ? "Screening rules — no suggestion"
+                  : "Screening rules (not a validated model)"}
               </span>
               {!card.signed_at && (
                 <button
@@ -265,10 +297,7 @@ export default function DoctorCauseCardPage() {
             <div className="space-y-2">
               {card.interva_top3.map((c, idx) => (
                 <div key={idx} className="flex items-center justify-between rounded-xl border border-stone-200 bg-stone-50 p-3 text-xs">
-                  <div>
-                    <p className="font-semibold text-slate-900">{c.cause}</p>
-                    <p className="text-slate-500 text-[11px]">ICD-10: <b>{c.icd10}</b> · Probability: {Math.round(c.probability * 100)}%</p>
-                  </div>
+                  <CauseCandidateItem c={c} />
                   {user?.role === "doctor" && !card.signed_at && (
                     <button
                       type="button"
@@ -290,16 +319,21 @@ export default function DoctorCauseCardPage() {
           <div className="rounded-2xl border border-stone-200 bg-white p-4 space-y-2.5 shadow-xs">
             <span className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-700">
               <ShieldCheck className="h-4 w-4 text-purple-700" />
-              Gemini Clinical Assessment
+              AI suggestions (Gemini, not validated)
             </span>
+            {card.gemini_top3.length === 0 && (
+              <p className="rounded-xl bg-stone-50 p-3 text-xs text-slate-600">
+                {card.ai_status === "skipped"
+                  ? "Not requested: there was not enough information to ask the AI."
+                  : card.ai_status === "no_suggestion"
+                  ? "The AI did not find a cause supported by the answers."
+                  : "The AI second opinion is not available (not configured or temporarily failing). The suggestions above come from the screening rules alone."}
+              </p>
+            )}
             <div className="space-y-2">
               {card.gemini_top3.map((c, idx) => (
                 <div key={idx} className="flex items-center justify-between rounded-xl border border-stone-200 bg-stone-50 p-3 text-xs">
-                  <div className="pr-2">
-                    <p className="font-semibold text-slate-900">{c.cause}</p>
-                    <p className="text-slate-500 text-[11px]">ICD-10: <b>{c.icd10}</b> · Probability: {Math.round(c.probability * 100)}%</p>
-                    {c.rationale && <p className="mt-1 text-[11px] text-slate-600">{c.rationale}</p>}
-                  </div>
+                  <CauseCandidateItem c={c} />
                   {user?.role === "doctor" && !card.signed_at && (
                     <button
                       type="button"

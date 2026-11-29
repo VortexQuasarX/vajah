@@ -83,8 +83,21 @@ export interface ReadbackResponse {
 export interface CauseCandidate {
   cause: string;
   icd10: string;
-  probability: number;
+  probability?: number | null; // only a real model (InterVA5) or older demo data has one
+  support?: "strong" | "moderate" | "weak" | "none" | null;
+  matched_findings?: string[];
   rationale?: string | null;
+}
+
+export interface EvidenceSummary {
+  level: "insufficient" | "limited" | "adequate";
+  asked: number;
+  answered: number;
+  reported: number;
+  denied: number;
+  unknown: number;
+  note: string;
+  coverage: string;
 }
 
 export interface EvidenceLine {
@@ -100,6 +113,9 @@ export interface CauseCard {
   evidence_lines: EvidenceLine[];
   disagreement_flag: boolean;
   engine_mode: string;
+  agreement?: "full" | "partial" | "none" | "single" | "undetermined" | null;
+  evidence?: EvidenceSummary | null;
+  ai_status?: "ok" | "no_suggestion" | "unavailable" | "skipped";
   final_cause?: string | null;
   final_icd10?: string | null;
   doctor_override_note?: string | null;

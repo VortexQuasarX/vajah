@@ -145,8 +145,21 @@ class ReadbackResponse(BaseModel):
 class CauseCandidate(BaseModel):
     cause: str
     icd10: str
-    probability: float
+    probability: Optional[float] = None  # only a real model (InterVA5) or legacy demo data has one
+    support: Optional[str] = None  # strong | moderate | weak | none
+    matched_findings: List[str] = []
     rationale: Optional[str] = None
+
+
+class EvidenceSummary(BaseModel):
+    level: str  # insufficient | limited | adequate
+    asked: int
+    answered: int
+    reported: int
+    denied: int
+    unknown: int
+    note: str = ""
+    coverage: str = ""
 
 
 class EvidenceLine(BaseModel):
@@ -168,6 +181,9 @@ class CauseCardOut(BaseModel):
     signed_by: Optional[str] = None
     signed_at: Optional[datetime] = None
     version: int = 0  # 0 = unsigned, 1 = original signature, 2+ = amended
+    agreement: Optional[str] = None  # full | partial | none | single | undetermined
+    evidence: Optional[EvidenceSummary] = None
+    ai_status: str = "ok"  # ok | no_suggestion | unavailable | skipped
     answers_intact: Optional[bool] = None  # None = not signed / no fingerprint; False = answers differ from what was signed
 
 

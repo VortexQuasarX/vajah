@@ -121,6 +121,7 @@ class CauseAssessment(Base):
     evidence_lines_json = Column(Text, nullable=False, default="[]")
     disagreement_flag = Column(Boolean, nullable=False, default=False)
     engine_mode = Column(String, nullable=False, default="fallback")
+    gemini_status = Column(String, nullable=False, default="ok")  # ok | no_suggestion | unavailable | skipped
     final_cause = Column(String, nullable=True)
     final_icd10 = Column(String, nullable=True)
     doctor_override_note = Column(Text, nullable=True)

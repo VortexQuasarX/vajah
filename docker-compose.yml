@@ -10,11 +10,16 @@ services:
       - SARVAM_API_KEY=${SARVAM_API_KEY:-}
       - GEMINI_API_KEY=${GEMINI_API_KEY:-}
       - OPENAI_API_KEY=${OPENAI_API_KEY:-}
-      - DATABASE_URL=sqlite:///./vajah.db
+      - DATABASE_URL=sqlite:////data/vajah.db
+      - ENCRYPTED_AUDIO_DIR=/data/encrypted_audio
+      - AUDIO_ENCRYPTION_KEY=${AUDIO_ENCRYPTION_KEY:-}
+      - COOKIE_SECURE=${COOKIE_SECURE:-false}
+      - PRIVILEGED_SIGNUP_CODE=${PRIVILEGED_SIGNUP_CODE:-}
+      - SEED_DEMO_DATA=${SEED_DEMO_DATA:-true}
       - CORS_ORIGINS=http://localhost:3000,http://127.0.0.1:3000
-      - JWT_SECRET=vajah-production-jwt-secret-key-min-32-bytes-long-2026
+      - JWT_SECRET=${JWT_SECRET:-}
     volumes:
-      - backend_data:/app/encrypted_audio
+      - backend_data:/data
     restart: unless-stopped
 
   frontend:

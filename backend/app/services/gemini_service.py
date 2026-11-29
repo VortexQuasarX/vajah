@@ -304,72 +304,45 @@ async def rank_causes_with_gemini(
     sex: str,
     who_summary: List[Dict[str, str]],
     family_turns: List[Dict[str, str]],
-) -> Dict[str, Any]:
+) -> Optional[Dict[str, Any]]:
     """
-    Ask Gemini to produce top 3 probable causes with ICD-10 codes and exact transcript evidence lines.
-    Returns {"top3": [...], "evidence_lines": [...]}.
-    """
-    def _fallback() -> Dict[str, Any]:
-        yes_ids = {item["id"] for item in who_summary if str(item["value"]).startswith("Y")}
-        quotes = [
-            {"turn_id": t["id"], "quote": t["text"], "supports": "Clinical symptom timeline"}
-            for t in family_turns[:3]
-            if t.get("text")
-        ]
-        if "Id10077" in yes_ids:
-            top3 = [
-                {"cause": "Accidental injury / External cause", "icd10": "V89", "probability": 0.72, "rationale": "Reported injury/accident prior to death."},
-                {"cause": "Hypovolemic / Traumatic shock", "icd10": "T79.4", "probability": 0.18, "rationale": "Secondary to trauma."},
-                {"cause": "Unspecified external cause", "icd10": "X59", "probability": 0.10, "rationale": "Needs clinical review."},
-            ]
-        elif "Id10174" in yes_ids:
-            top3 = [
-                {"cause": "Acute myocardial infarction (Heart attack)", "icd10": "I21", "probability": 0.68, "rationale": "Chest pain with breathing difficulty."},
-                {"cause": "Acute coronary syndrome / Heart failure", "icd10": "I50", "probability": 0.20, "rationale": "Cardiopulmonary distress."},
-                {"cause": "Lower respiratory infection", "icd10": "J18", "probability": 0.12, "rationale": "Differential for dyspnea."},
-            ]
-        elif "Id10214" in yes_ids:
-            top3 = [
-                {"cause": "Cerebrovascular accident (Stroke)", "icd10": "I64", "probability": 0.70, "rationale": "One-sided weakness/paralysis."},
-                {"cause": "Hypertensive encephalopathy", "icd10": "I67.4", "probability": 0.18, "rationale": "Neurological decline."},
-                {"cause": "Sepsis / Meningitis", "icd10": "G03", "probability": 0.12, "rationale": "Differential."},
-            ]
-        else:
-            top3 = [
-                {"cause": "Acute respiratory infection / Pneumonia", "icd10": "J18", "probability": 0.52, "rationale": "Fever/cough/breathing symptoms."},
-                {"cause": "Pulmonary tuberculosis", "icd10": "A15", "probability": 0.28, "rationale": "Chronic respiratory signs."},
-                {"cause": "Unspecified febrile illness", "icd10": "R50.9", "probability": 0.20, "rationale": "Differential."},
-            ]
-        return {"top3": top3, "evidence_lines": quotes}
+    Ask Gemini for up to three probable causes with ICD-10 codes and verbatim evidence quotes.
 
+    Returns the model's raw JSON (to be passed through cause_engine.sanitize_ai_result), or None when the AI is
+    not configured or fails. There is deliberately NO canned fallback: a made-up "second opinion" shown next to
+    the screening rules would look independent when it is not.
+    """
     client = _get_client()
     if not client:
-        return _fallback()
+        return None
 
     prompt = (
-        f"You are a clinical verbal-autopsy decision-support assistant for an Indian physician.\n"
-        f"Patient: {age_years}y {sex}.\n"
-        f"WHO 2022 Answers: {json.dumps(who_summary, ensure_ascii=False)}\n"
-        f"Family Transcript Turns: {json.dumps(family_turns, ensure_ascii=False)}\n\n"
-        f"Return strict JSON with keys:\n"
-        f"- top3: list of 3 objects {{cause, icd10, probability, rationale}}\n"
-        f"- evidence_lines: list of up to 4 objects {{turn_id, quote, supports}} citing exact quotes from Family Transcript Turns."
+        "You are decision support for a physician reviewing a verbal autopsy from India. "
+        "A physician makes the decision; you only suggest.\n"
+        f"Deceased: {age_years} years old, {sex}.\n"
+        f"Questionnaire answers (Y = yes, N = no, DK = don't know): {json.dumps(who_summary, ensure_ascii=False)}\n"
+        f"Family transcript turns: {json.dumps(family_turns, ensure_ascii=False)}\n\n"
+        "Rules:\n"
+        "1. Use ONLY the answers and transcript above. Do not assume symptoms that were not reported.\n"
+        "2. If the information does not support any cause, return an empty top3 list. Do not guess.\n"
+        "3. Give at most 3 causes. Each needs a valid ICD-10 code, a confidence of exactly 'high', 'medium' or "
+        "'low' (never a percentage), and a one-sentence rationale naming the specific answers it relies on.\n"
+        "4. evidence_lines: up to 4 quotes COPIED EXACTLY, word for word, from the family transcript, each with "
+        "its turn_id and what it supports. Never paraphrase or invent a quote.\n\n"
+        "Return strict JSON: {\"top3\": [{\"cause\": str, \"icd10\": str, \"confidence\": str, \"rationale\": str}], "
+        "\"evidence_lines\": [{\"turn_id\": str, \"quote\": str, \"supports\": str}]}"
     )
     try:
         response = client.models.generate_content(
             model=settings.gemini_model,
             contents=prompt,
-            config=types.GenerateContentConfig(
-                response_mime_type="application/json",
-                temperature=0.1,
-            ),
+            config=types.GenerateContentConfig(response_mime_type="application/json", temperature=0.0),
         )
         data = json.loads(response.text)
-        if isinstance(data, dict) and data.get("top3"):
-            return data
+        return data if isinstance(data, dict) else None
     except Exception as exc:
-        logger.warning("Gemini cause ranker failed, using fallback: %s", exc)
-    return _fallback()
+        logger.warning("Gemini cause ranker failed: %s", exc)
+        return None
 
 
 async def extract_benefits_from_voice(transcript: str) -> BenefitsVoiceExtraction:
