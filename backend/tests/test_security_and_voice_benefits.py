@@ -68,6 +68,7 @@ def test_multi_symptom_single_breath_and_health_capabilities():
         case_id = c["id"]
 
         client.post(f"/api/interview/{case_id}/start", headers=headers)
+        client.post(f"/api/interview/{case_id}/turn", headers=headers, data={"text_input": "yes"})
 
         # Answer Id10019 with > 1 year ago
         r0 = client.post(

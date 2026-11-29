@@ -53,3 +53,12 @@ def get_accessible_case(
         if case.created_by == user.id or (allow_doctor and doctor_is_assigned(db, case.id, user)):
             return case
     raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found")
+
+
+def ensure_consent_active(case: Case) -> None:
+    """Refuse to process a case whose family declined or withdrew consent."""
+    if case.consent_status in {"declined", "withdrawn"}:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Consent was {case.consent_status} for this case, so it can no longer be processed",
+        )

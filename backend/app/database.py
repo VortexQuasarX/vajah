@@ -32,6 +32,22 @@ def init_db() -> None:
             cols = [row[1] for row in conn.execute(text("PRAGMA table_info(cases)")).fetchall()]
             if "language_code" not in cols:
                 conn.execute(text("ALTER TABLE cases ADD COLUMN language_code VARCHAR DEFAULT 'ta-IN' NOT NULL"))
+            consent_cols = {
+                "consent_status": "VARCHAR DEFAULT 'pending' NOT NULL",
+                "consent_method": "VARCHAR",
+                "consent_given_at": "DATETIME",
+                "consent_withdrawn_at": "DATETIME",
+                "consent_text_version": "VARCHAR",
+                "consent_text": "TEXT",
+            }
+            for col, ddl in consent_cols.items():
+                if col not in cols:
+                    conn.execute(text(f"ALTER TABLE cases ADD COLUMN {col} {ddl}"))
+            # cases created before explicit consent tracking: keep them as given, labelled 'legacy'
+            conn.execute(text(
+                "UPDATE cases SET consent_status='given', consent_method='legacy' "
+                "WHERE consent_given=1 AND consent_status='pending'"
+            ))
             user_cols = [row[1] for row in conn.execute(text("PRAGMA table_info(users)")).fetchall()]
             if "email" not in user_cols:
                 conn.execute(text("ALTER TABLE users ADD COLUMN email VARCHAR"))

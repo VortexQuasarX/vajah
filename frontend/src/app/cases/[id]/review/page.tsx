@@ -9,12 +9,15 @@ import AudioPlayer from "@/components/AudioPlayer";
 import MicButton from "@/components/MicButton";
 import WhoFieldTracker from "@/components/WhoFieldTracker";
 import InviteDoctorPanel from "@/components/InviteDoctorPanel";
+import WithdrawConsentButton from "@/components/WithdrawConsentButton";
+import { useRouter } from "next/navigation";
 import { confirmOrCorrectReadback, fetchReadback, getCase } from "@/lib/api";
 import { WhoAnswer } from "@/lib/types";
 
 export default function ReadbackReviewPage() {
   const params = useParams<{ id: string }>();
   const caseId = params.id;
+  const router = useRouter();
 
   const [summaryHi, setSummaryHi] = useState("");
   const [audioB64, setAudioB64] = useState<string | null>(null);
@@ -135,6 +138,8 @@ export default function ReadbackReviewPage() {
         <InviteDoctorPanel caseId={caseId} />
 
         <WhoFieldTracker answers={whoAnswers} />
+
+        <WithdrawConsentButton caseId={caseId} onWithdrawn={() => router.push("/")} className="pt-2 text-center" />
       </div>
     </div>
   );

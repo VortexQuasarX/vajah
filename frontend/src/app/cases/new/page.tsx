@@ -25,7 +25,6 @@ export default function NewCasePage() {
   const [sex, setSex] = useState<"male" | "female" | "other">("male");
   const [relation, setRelation] = useState("spouse");
   const [presentAtDeath, setPresentAtDeath] = useState(true);
-  const [consentGiven, setConsentGiven] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState("");
 
@@ -38,7 +37,6 @@ export default function NewCasePage() {
 
   const handleStart = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!consentGiven) return;
     setFormError("");
     setSubmitting(true);
     try {
@@ -50,7 +48,6 @@ export default function NewCasePage() {
         sex,
         respondent_relation: relation,
         respondent_present_at_death: presentAtDeath,
-        consent_given: true,
       });
       router.push(`/cases/${created.id}/interview`);
     } catch (err) {
@@ -183,26 +180,20 @@ export default function NewCasePage() {
             </div>
           </div>
 
-          <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3">
-            <label className="flex items-start gap-2 text-xs text-emerald-950 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={consentGiven}
-                onChange={(e) => setConsentGiven(e.target.checked)}
-                className="mt-0.5 rounded text-emerald-700 focus:ring-emerald-600"
-              />
-              <span>
-                Family gave spoken consent. Data is used strictly for health records and benefit claims,
-                and never shared without consent.
-              </span>
-            </label>
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 text-xs text-emerald-950">
+            <p className="font-semibold">Consent comes first, in the conversation.</p>
+            <p className="mt-1">
+              Vajah will explain how the family&apos;s voice and answers are used and processed, and will ask them to
+              say yes or no. Nothing is asked about the person who died until the family clearly says yes. They can
+              stop at any time and have the audio deleted.
+            </p>
           </div>
 
           {formError && <p className="text-xs text-rose-600">{formError}</p>}
 
           <button
             type="submit"
-            disabled={submitting || !consentGiven}
+            disabled={submitting}
             className="w-full rounded-2xl bg-emerald-700 py-3.5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-800 disabled:opacity-40"
           >
             {submitting ? "Opening Conversation…" : "Start Interview / உரையாடல் தொடங்கு"}

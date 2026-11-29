@@ -34,7 +34,6 @@ export default function HomePage() {
   const [authMode, setAuthMode] = useState<"login" | "signup">("login");
   const [selectedRole, setSelectedRole] = useState<"user" | "doctor">("user");
   const [preferredLang, setPreferredLang] = useState<string>("ta-IN");
-  const [consentChecked, setConsentChecked] = useState(true);
   const [username, setUsername] = useState("user_family");
   const [password, setPassword] = useState("user123");
   const [fullName, setFullName] = useState("");
@@ -77,10 +76,6 @@ export default function HomePage() {
 
   const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (selectedRole === "user" && !consentChecked) {
-      setError("Please acknowledge the spoken consent check.");
-      return;
-    }
     setError("");
     setLoading(true);
     try {
@@ -353,19 +348,9 @@ export default function HomePage() {
               </div>
 
               {selectedRole === "user" && (
-                <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3">
-                  <label className="flex items-start gap-2 text-xs text-emerald-950 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={consentChecked}
-                      onChange={(e) => setConsentChecked(e.target.checked)}
-                      className="mt-0.5 rounded text-emerald-700 focus:ring-emerald-600"
-                    />
-                    <span>
-                      Family gives spoken consent. Data is used strictly for health records and their
-                      own benefit claims, and never shared without consent.
-                    </span>
-                  </label>
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 text-xs text-emerald-950">
+                  Vajah asks for the family&apos;s consent at the start of every conversation, and explains how their
+                  voice and answers are used. They can withdraw it at any time.
                 </div>
               )}
 

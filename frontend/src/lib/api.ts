@@ -116,7 +116,6 @@ export function createCase(payload: {
   sex: "female" | "male" | "other";
   respondent_relation: string;
   respondent_present_at_death: boolean;
-  consent_given: boolean;
 }): Promise<CaseItem> {
   return apiFetch<CaseItem>("/api/cases", {
     method: "POST",
@@ -312,4 +311,8 @@ export function amendCause(
 
 export function getCauseHistory(caseId: string): Promise<CauseSignature[]> {
   return apiFetch<CauseSignature[]>(`/api/cases/${caseId}/cause/history`);
+}
+
+export function withdrawConsent(caseId: string): Promise<CaseItem> {
+  return apiFetch<CaseItem>(`/api/cases/${caseId}/consent/withdraw`, { method: "POST" });
 }

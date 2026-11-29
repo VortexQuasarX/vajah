@@ -51,7 +51,13 @@ class Case(Base):
     sex = Column(String, nullable=False)  # 'female' | 'male' | 'other'
     respondent_relation = Column(String, nullable=False, default="family_member")
     respondent_present_at_death = Column(Boolean, nullable=True)
-    consent_given = Column(Boolean, nullable=False, default=False)
+    consent_given = Column(Boolean, nullable=False, default=False)  # True only while consent is in force
+    consent_status = Column(String, nullable=False, default="pending")  # 'pending'|'given'|'declined'|'withdrawn'
+    consent_method = Column(String, nullable=True)  # 'spoken' | 'typed' | 'seeded' | 'legacy'
+    consent_given_at = Column(DateTime, nullable=True)
+    consent_withdrawn_at = Column(DateTime, nullable=True)
+    consent_text_version = Column(String, nullable=True)
+    consent_text = Column(Text, nullable=True)  # the exact wording the family was shown/told
     consent_audio_path = Column(String, nullable=True)
     status = Column(String, nullable=False, default="in_progress")
     sensitivity_flag = Column(String, nullable=False, default="none")

@@ -4,7 +4,7 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from sqlalchemy.orm import Session, object_session
 
-from app.access import get_accessible_case, visible_cases_query
+from app.access import ensure_consent_active, get_accessible_case, visible_cases_query
 from app.auth import get_current_user
 from app.crypto import purge_case_audio, save_encrypted_audio
 from app.database import get_db
@@ -52,6 +52,11 @@ def _serialize_case(case: Case) -> CaseOut:
         respondent_relation=case.respondent_relation,
         respondent_present_at_death=case.respondent_present_at_death,
         consent_given=case.consent_given,
+        consent_status=case.consent_status,
+        consent_method=case.consent_method,
+        consent_given_at=case.consent_given_at,
+        consent_withdrawn_at=case.consent_withdrawn_at,
+        consent_text_version=case.consent_text_version,
         status=case.status,
         sensitivity_flag=case.sensitivity_flag,
         death_over_one_year=case.death_over_one_year,
@@ -134,7 +139,8 @@ def create_case(
         sex=body.sex,
         respondent_relation=body.respondent_relation,
         respondent_present_at_death=body.respondent_present_at_death,
-        consent_given=body.consent_given,
+        consent_given=False,  # consent is asked for, and recorded, when the interview starts
+        consent_status="pending",
         status="in_progress",
     )
     db.add(case)
@@ -159,7 +165,33 @@ def update_case_status(
     current_user: User = Depends(get_current_user),
 ):
     case = get_accessible_case(db, case_id, current_user, allow_doctor=False)
+    ensure_consent_active(case)
     case.status = body.status
+    db.commit()
+    db.refresh(case)
+    return _serialize_case(case)
+
+
+@router.post("/{case_id}/consent/withdraw", response_model=CaseOut)
+def withdraw_consent(
+    case_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """
+    The family withdraws consent: processing stops and all recorded audio is deleted. An already-signed
+    medical record keeps its 'signed' status; an unsigned case is stopped.
+    """
+    case = get_accessible_case(db, case_id, current_user, allow_doctor=False)
+    if case.consent_status != "withdrawn":
+        case.consent_status = "withdrawn"
+        case.consent_given = False
+        case.consent_withdrawn_at = datetime.now(timezone.utc)
+        if case.status != "signed":
+            case.status = "stopped"
+    purge_case_audio(case.id)
+    for t in case.turns:
+        t.audio_enc_path = None
     db.commit()
     db.refresh(case)
     return _serialize_case(case)
@@ -199,6 +231,7 @@ async def generate_readback(
     current_user: User = Depends(get_current_user),
 ):
     case = get_accessible_case(db, case_id, current_user, allow_doctor=False)
+    ensure_consent_active(case)
 
     summary_hi = await _build_readback_summary(case)
     case.readback_summary_hi = summary_hi
@@ -225,6 +258,7 @@ async def confirm_or_correct_readback(
     current_user: User = Depends(get_current_user),
 ):
     case = get_accessible_case(db, case_id, current_user, allow_doctor=False)
+    ensure_consent_active(case)
 
     transcript = (correction_text or "").strip()
     if correction_audio is not None:
@@ -346,6 +380,7 @@ async def compute_cause_card(
     current_user: User = Depends(get_current_user),
 ):
     case = get_accessible_case(db, case_id, current_user, allow_doctor=True)
+    ensure_consent_active(case)
 
     who_map = {w.who_question_id: (w.normalized_value or "DK") for w in case.who_answers}
     who_summary = [
@@ -396,6 +431,7 @@ def sign_cause_card(
         raise HTTPException(status_code=403, detail="Only a qualified doctor can sign the cause of death")
 
     case = get_accessible_case(db, case_id, current_user, allow_doctor=True)
+    ensure_consent_active(case)
 
     ca = db.query(CauseAssessment).filter(CauseAssessment.case_id == case.id).first()
     if not ca:
@@ -450,6 +486,7 @@ def amend_cause_card(
         raise HTTPException(status_code=403, detail="Only a qualified doctor can amend the cause of death")
 
     case = get_accessible_case(db, case_id, current_user, allow_doctor=True)
+    ensure_consent_active(case)
     ca = db.query(CauseAssessment).filter(CauseAssessment.case_id == case.id).first()
     if case.status != "signed" or ca is None or ca.signed_at is None:
         raise HTTPException(status_code=409, detail="Only a signed case can be amended; sign it first")

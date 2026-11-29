@@ -1,20 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { Trash2, WifiOff, RefreshCw } from "lucide-react";
+import { WifiOff, RefreshCw } from "lucide-react";
 import TopNav from "@/components/TopNav";
 import MicButton from "@/components/MicButton";
 import WhoFieldTracker from "@/components/WhoFieldTracker";
 import AudioPlayer from "@/components/AudioPlayer";
-import {
-  getCase,
-  purgeCaseAudio,
-  sendInterviewTurn,
-  startInterview,
-  updateCaseStatus,
-} from "@/lib/api";
+import WithdrawConsentButton from "@/components/WithdrawConsentButton";
+import { getCase, sendInterviewTurn, startInterview, updateCaseStatus } from "@/lib/api";
 import {
   dataUrlToBlob,
   enqueueOfflineTurn,
@@ -47,6 +42,8 @@ export default function LiveInterviewPage() {
   const [sensitivityFlag, setSensitivityFlag] = useState("none");
   const [queuedCount, setQueuedCount] = useState(0);
   const [showStopConfirm, setShowStopConfirm] = useState(false);
+  const transcriptRef = useRef<HTMLDivElement>(null);
+  const [ended, setEnded] = useState<"declined" | "withdrawn" | null>(null);
 
   const syncOfflineQueue = useCallback(async () => {
     const pending = getQueuedTurns(caseId);
@@ -101,6 +98,9 @@ export default function LiveInterviewPage() {
         setDeathOverOneYear(Boolean(c.death_over_one_year));
         setSensitivityFlag(c.sensitivity_flag || "none");
         setCompleted(c.status === "ready_for_review" || c.status === "signed");
+        if (c.consent_status === "declined" || c.consent_status === "withdrawn") {
+          setEnded(c.consent_status);
+        }
         if (c.turns.length > 0) {
           setMessages(
             c.turns.map((t) => ({
@@ -141,6 +141,7 @@ export default function LiveInterviewPage() {
       setLatestVajahText(res.vajah_text_hi);
       setVajahAudioB64(res.vajah_audio_b64 || null);
       setCompleted(res.completed);
+      if (res.status === "stopped") setEnded("declined");
       setPaused(res.paused_for_care);
       setSensitivityFlag(res.sensitivity_flag || "none");
       if (res.death_over_one_year) setDeathOverOneYear(true);
@@ -154,8 +155,11 @@ export default function LiveInterviewPage() {
         next.push({ speaker: "vajah", text: res.vajah_text_hi });
         return next;
       });
-    } catch {
-      if (!opts.silenceDetected) {
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "";
+      if (/consent was (declined|withdrawn)/i.test(message)) {
+        setEnded(/withdrawn/i.test(message) ? "withdrawn" : "declined");
+      } else if (!opts.silenceDetected) {
         await enqueueOfflineTurn({
           caseId,
           currentQuestionId,
@@ -169,15 +173,19 @@ export default function LiveInterviewPage() {
     }
   };
 
+  // Keep the newest message in view as the conversation grows.
+  useEffect(() => {
+    const el = transcriptRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [messages]);
+
   const handlePause = async () => {
     await updateCaseStatus(caseId, "paused");
     setPaused(true);
     setShowStopConfirm(true);
   };
 
-  const handleStopAndPurge = async () => {
-    await purgeCaseAudio(caseId);
-    await updateCaseStatus(caseId, "stopped");
+  const handleWithdrawn = () => {
     router.push("/");
   };
 
@@ -222,7 +230,7 @@ export default function LiveInterviewPage() {
 
         {(paused || showStopConfirm) && (
           <div className="space-y-2.5 rounded-2xl border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-950">
-            <p>Conversation paused gently. You can resume anytime, or stop and delete recorded audio.</p>
+            <p>Conversation paused gently. You can resume anytime, or withdraw consent, which stops everything and deletes the recorded audio.</p>
             <div className="flex gap-2">
               <button
                 type="button"
@@ -235,13 +243,7 @@ export default function LiveInterviewPage() {
               >
                 Resume Interview
               </button>
-              <button
-                type="button"
-                onClick={handleStopAndPurge}
-                className="inline-flex items-center gap-1 rounded-xl border border-rose-300 bg-white px-3 py-1.5 font-semibold text-rose-700"
-              >
-                <Trash2 className="h-3.5 w-3.5" /> Stop & Delete Audio
-              </button>
+              <WithdrawConsentButton caseId={caseId} onWithdrawn={handleWithdrawn} />
             </div>
           </div>
         )}
@@ -260,7 +262,7 @@ export default function LiveInterviewPage() {
             )}
           </div>
 
-          <div className="max-h-64 space-y-2 overflow-y-auto pr-1">
+          <div ref={transcriptRef} className="max-h-64 space-y-2 overflow-y-auto pr-1">
             {messages.map((m, idx) => (
               <div
                 key={idx}
@@ -279,7 +281,21 @@ export default function LiveInterviewPage() {
           </div>
         </div>
 
-        {completed ? (
+        {ended ? (
+          <div className="space-y-3 rounded-2xl border border-stone-300 bg-white p-4 text-center">
+            <p className="text-sm font-medium text-slate-900">
+              {ended === "withdrawn"
+                ? "Consent was withdrawn. The conversation has stopped and the audio was deleted."
+                : "Consent was not given. Nothing further will be recorded."}
+            </p>
+            <Link
+              href="/"
+              className="inline-block w-full rounded-xl bg-slate-800 py-3 text-sm font-semibold text-white hover:bg-slate-900"
+            >
+              Back to home
+            </Link>
+          </div>
+        ) : completed ? (
           <div className="space-y-3 rounded-2xl border border-emerald-300 bg-emerald-50 p-4 text-center">
             <p className="text-sm font-medium text-emerald-950">
               All interview questions are complete.

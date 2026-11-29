@@ -2,9 +2,11 @@ from typing import Optional
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from sqlalchemy.orm import Session
 
-from app.access import get_accessible_case
+from datetime import datetime, timezone
+
+from app.access import ensure_consent_active, get_accessible_case
 from app.auth import get_current_user
-from app.crypto import save_encrypted_audio
+from app.crypto import purge_case_audio, save_encrypted_audio
 from app.database import get_db
 from app.models import Case, InterviewTurn, User, WhoAnswer
 from app.schemas import InterviewTurnResponse, WhoAnswerOut
@@ -14,6 +16,14 @@ from app.services.dialogue_manager import (
     get_question_by_id,
     initialize_case_who_answers,
     load_who_questions,
+)
+from app.services.consent_service import (
+    CONSENT_VERSION,
+    classify_consent,
+    consent_declined_message,
+    consent_reask,
+    consent_script,
+    consent_thanks,
 )
 from app.services.gemini_service import extract_who_answers, rewrite_question_warm_hindi
 from app.services.stt_service import transcribe_audio
@@ -38,6 +48,87 @@ def _serialize_who_answers(db: Session, case_id: str):
     ]
 
 
+async def _handle_consent_turn(
+    db: Session,
+    case: Case,
+    transcript: str,
+    stt_provider: str,
+    enc_path,
+    prompts,
+) -> InterviewTurnResponse:
+    """Read the family's answer to the consent question. Only a clear yes starts the interview."""
+    decision = classify_consent(transcript)
+    turn_idx = len(case.turns) + 1
+    family_turn = InterviewTurn(
+        case_id=case.id,
+        turn_index=turn_idx,
+        speaker="family",
+        transcript_text=transcript,
+        stt_provider=stt_provider,
+        audio_enc_path=enc_path,
+        confidence=0.3 if decision == "unclear" else 1.0,
+        is_unclear=(decision == "unclear"),
+    )
+    db.add(family_turn)
+    qid = None
+    completed = False
+
+    if decision == "given":
+        case.consent_status = "given"
+        case.consent_given = True
+        case.consent_given_at = datetime.now(timezone.utc)
+        case.consent_method = "typed" if stt_provider == "manual" else "spoken"
+        if not case.consent_text:
+            case.consent_text = consent_script(case.language_code)
+            case.consent_text_version = CONSENT_VERSION
+        next_q = get_next_pending_question(db, case, phase1_only=False)
+        if next_q:
+            q_text = await rewrite_question_warm_hindi(
+                next_q, is_clarification=False, sensitivity_flag=case.sensitivity_flag, language_code=case.language_code
+            )
+            reassurance = prompts["not_present"] if case.respondent_present_at_death is False else ""
+            vajah_text = consent_thanks(case.language_code) + reassurance + q_text
+            qid = next_q["who_question_id"]
+        else:
+            vajah_text = prompts["completed"]
+            completed = True
+    elif decision == "declined":
+        case.consent_status = "declined"
+        case.consent_given = False
+        case.status = "stopped"
+        purge_case_audio(case.id)  # nothing recorded for this case is kept
+        for t in case.turns:
+            t.audio_enc_path = None
+        family_turn.audio_enc_path = None
+        vajah_text = consent_declined_message(case.language_code)
+    else:
+        vajah_text = consent_reask(case.language_code)
+
+    db.add(
+        InterviewTurn(
+            case_id=case.id,
+            turn_index=turn_idx + 1,
+            speaker="vajah",
+            who_question_id=qid,
+            prompt_text_hi=vajah_text,
+        )
+    )
+    db.commit()
+    audio_b64 = await synthesize_speech_b64(vajah_text, language_code=case.language_code)
+    return InterviewTurnResponse(
+        case_id=case.id,
+        status=case.status,
+        transcript_text=transcript,
+        stt_provider=stt_provider,
+        next_who_question_id=qid,
+        vajah_text_hi=vajah_text,
+        vajah_audio_b64=audio_b64,
+        who_answers=_serialize_who_answers(db, case.id),
+        completed=completed,
+        sensitivity_flag=case.sensitivity_flag,
+    )
+
+
 @router.post("/{case_id}/start", response_model=InterviewTurnResponse)
 async def start_interview(
     case_id: str,
@@ -46,12 +137,16 @@ async def start_interview(
 ):
     case = get_accessible_case(db, case_id, current_user, allow_doctor=False)
 
+    ensure_consent_active(case)
     initialize_case_who_answers(db, case, phase1_only=False)
     next_q = get_next_pending_question(db, case, phase1_only=False)
     prompts = get_prompts_for_lang(case.language_code)
 
     if not case.consent_given:
-        vajah_text = prompts["condolence"]
+        # Ask for consent in full, and keep the exact wording the family was given.
+        vajah_text = consent_script(case.language_code)
+        case.consent_text = vajah_text
+        case.consent_text_version = CONSENT_VERSION
         qid = None
     elif next_q:
         q_text = await rewrite_question_warm_hindi(
@@ -103,6 +198,7 @@ async def submit_interview_turn(
 ):
     case = get_accessible_case(db, case_id, current_user, allow_doctor=False)
 
+    ensure_consent_active(case)
     prompts = get_prompts_for_lang(case.language_code)
 
     if silence_detected:
@@ -157,6 +253,10 @@ async def submit_interview_turn(
             sensitivity_flag=case.sensitivity_flag,
         )
 
+    if case.consent_status == "pending":
+        # Whatever is said now is an answer to the consent question, never to a medical question.
+        return await _handle_consent_turn(db, case, transcript, stt_provider, enc_path, prompts)
+
     current_q = get_question_by_id(current_question_id, phase1_only=False) if current_question_id else None
     if not current_q:
         current_q = get_next_pending_question(db, case, phase1_only=False)
@@ -202,9 +302,6 @@ async def submit_interview_turn(
             paused_for_care=True,
             sensitivity_flag=case.sensitivity_flag,
         )
-
-    if not case.consent_given:
-        case.consent_given = True
 
     needs_clarification = False
     for item in nlu.extracted_answers:

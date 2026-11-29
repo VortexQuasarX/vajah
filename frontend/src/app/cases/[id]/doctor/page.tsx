@@ -155,7 +155,7 @@ export default function DoctorCauseCardPage() {
               <p>• <b>Relation:</b> {caseItem.respondent_relation}</p>
               <p>• <b>Language:</b> {caseItem.language_code}</p>
               <p>• <b>Present at death:</b> {caseItem.respondent_present_at_death ? "Yes" : "No"}</p>
-              <p>• <b>Spoken Consent:</b> {caseItem.consent_given ? "Confirmed" : "Pending"}</p>
+              <p>• <b>Consent:</b> {caseItem.consent_status === "given" ? `Given${caseItem.consent_method ? ` (${caseItem.consent_method})` : ""}` : caseItem.consent_status}</p>
             </div>
 
             {/* WHO Answered Symptoms in vertical bullet points */}

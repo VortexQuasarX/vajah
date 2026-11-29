@@ -3,7 +3,7 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from sqlalchemy.orm import Session
 
-from app.access import get_accessible_case
+from app.access import ensure_consent_active, get_accessible_case
 from app.auth import get_current_user
 from app.crypto import save_encrypted_audio
 from app.database import get_db
@@ -91,6 +91,7 @@ def assess_claims(
     current_user: User = Depends(get_current_user),
 ):
     case = get_accessible_case(db, case_id, current_user, allow_doctor=False)
+    ensure_consent_active(case)
     return _upsert_claims(db, case, body)
 
 
@@ -103,6 +104,7 @@ async def assess_claims_by_voice(
     current_user: User = Depends(get_current_user),
 ):
     case = get_accessible_case(db, case_id, current_user, allow_doctor=False)
+    ensure_consent_active(case)
 
     transcript = (text_input or "").strip()
     if audio_file is not None:

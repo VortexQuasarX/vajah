@@ -41,6 +41,10 @@ export interface CaseItem {
   respondent_relation: string;
   respondent_present_at_death?: boolean | null;
   consent_given: boolean;
+  consent_status: "pending" | "given" | "declined" | "withdrawn";
+  consent_method?: string | null;
+  consent_given_at?: string | null;
+  consent_withdrawn_at?: string | null;
   status: string;
   sensitivity_flag: string;
   death_over_one_year: boolean;

@@ -43,7 +43,7 @@ class CaseCreateRequest(BaseModel):
     sex: Literal["female", "male", "other"]
     respondent_relation: str = "family_member"
     respondent_present_at_death: Optional[bool] = True
-    consent_given: bool = False
+    consent_given: bool = False  # ignored: consent is always asked for, and recorded, by the interview
 
 
 class CaseStatusUpdate(BaseModel):
@@ -83,6 +83,11 @@ class CaseOut(BaseModel):
     respondent_relation: str
     respondent_present_at_death: Optional[bool]
     consent_given: bool
+    consent_status: str = "pending"
+    consent_method: Optional[str] = None
+    consent_given_at: Optional[datetime] = None
+    consent_withdrawn_at: Optional[datetime] = None
+    consent_text_version: Optional[str] = None
     status: str
     sensitivity_flag: str
     death_over_one_year: bool
