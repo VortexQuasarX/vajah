@@ -12,7 +12,7 @@
 body {
   background-color: var(--bg-warm);
   color: var(--ink-primary);
-  font-family: var(--font-sans), var(--font-tamil), system-ui, -apple-system, sans-serif;
+  font-family: system-ui, -apple-system, "Segoe UI", "Noto Sans Tamil", "Latha", sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 

@@ -9,6 +9,7 @@ from app.database import get_db
 from app.models import CaseInvite, User
 from app.schemas import CaseInviteOut, DoctorInviteOut, DoctorOptionOut, InviteCreateRequest
 from app.services import assignment_service as assign
+from app.services.notifications import notify_doctor_invite
 
 router = APIRouter(prefix="/api", tags=["invites"])
 
@@ -82,6 +83,7 @@ def invite_doctor(
     inv = assign.issue_invite(db, case, doctor, invited_by=current_user.id, source="manual")
     db.commit()
     db.refresh(inv)
+    notify_doctor_invite(doctor, case, inv)
     return _owner_view(inv)
 
 
@@ -101,6 +103,7 @@ def auto_assign_doctor(
         raise HTTPException(status_code=409, detail="No doctor is available to assign right now")
     db.commit()
     db.refresh(inv)
+    notify_doctor_invite(inv.doctor, case, inv)
     return _owner_view(inv)
 
 
@@ -163,10 +166,14 @@ def _respond(invite_id: str, new_status: str, db: Session, user: User) -> Doctor
     inv.status = new_status
     inv.responded_at = assign.now_utc()
     db.flush()
+    new_inv = None
     if new_status == "declined":
-        assign.escalate_case(db, inv.case)
+        new_inv = assign.escalate_case(db, inv.case)
     db.commit()
     db.refresh(inv)
+    if new_inv is not None:
+        doc = db.query(User).filter(User.id == new_inv.doctor_id).first()
+        notify_doctor_invite(doc, inv.case, new_inv)
     return _doctor_view(inv)
 
 

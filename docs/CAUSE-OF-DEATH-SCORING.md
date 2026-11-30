@@ -98,11 +98,10 @@ stored answers), plus any quotes the AI returned that passed the verbatim check.
 ### 6. The real InterVA5 path (R + openVA)
 
 If `Rscript` and `openVA` are installed, the backend tries InterVA5 first. Its output is accepted **only** if every
-item has a cause name, a valid ICD-10 code and a probability between 0 and 1; anything else (including the raw table the
-R script currently prints) is rejected and the screening rules are used, so a malformed result cannot crash the card or
-reach a doctor. **This path has never been run end to end in this repository** (R is not installed here), and the script
-`backend/app/r_scripts/run_interva5.R` still prints a table with no ICD-10 column, so in practice it always falls back.
-Making it real needs R, the full WHO questionnaire as input, and a script that emits `{cause, icd10, probability}`.
+item has a cause name, a valid ICD-10 code and a probability between 0 and 1; anything else is rejected and the
+screening rules are used, so a malformed result cannot crash the card or reach a doctor. `backend/app/r_scripts/run_interva5.R`
+now maps InterVA5 causes into `{cause, icd10, probability}` JSON objects (with `_validate_r_output` covered by tests),
+though end-to-end execution against an R runtime has not run here because R is not installed on this host.
 
 `engine_mode` on the card is `rules`, `openva_r`, or `insufficient` (older records may say `fallback`, which means rules).
 

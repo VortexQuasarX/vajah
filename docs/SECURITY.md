@@ -15,15 +15,16 @@ There are three roles: `user` (a family member), `asha` (a community health work
 
 **Who can do what**
 
-| Action | Case owner (the account that created the case) | Doctor *assigned* to the case | Anyone else |
-|---|---|---|---|
-| See the case, its answers, its cause card | yes | yes | no (`404`) |
-| Run the interview, read-back, change status | yes | no | no |
-| Delete audio, withdraw consent | yes | no | no |
-| Invite / revoke a doctor | yes | no | no |
-| Compute the cause card | yes (owner can't sign) | yes | no |
-| Sign or amend the cause of death | no | yes | no |
-| Read the signature history | yes | yes | no |
+| Action | Case owner (the account that created the case) | Shared helper (`asha` / family handoff) | Doctor *assigned* to the case | Anyone else |
+|---|---|---|---|---|
+| See the case, its answers, its cause card | yes | yes | yes | no (`404`) |
+| Run the interview, read-back, change status | yes | no | no | no |
+| Assess and update benefit claims | yes | yes | no (read-only list) | no |
+| Delete audio, withdraw consent, erase unsigned case | yes | no | no | no |
+| Share / revoke helper handoff, invite / revoke a doctor | yes | no | no | no |
+| Compute the cause card | yes (owner can't sign) | no | yes | no |
+| Sign or amend the cause of death | no | no | yes | no |
+| Read the signature history | yes | yes | yes | no |
 
 - A case a user is not allowed to see returns `404 Case not found`, the same as a case that does not exist, so case ids
   cannot be probed.
@@ -117,7 +118,7 @@ Before: any reply, even "okay" or crying, switched consent on, and nothing recor
 | Interview audio | encrypted with Fernet (`AUDIO_ENCRYPTION_KEY`), 10 MB cap, path-traversal guards; deleted on decline/withdrawal or `DELETE /api/cases/{id}/audio` |
 | Passwords | bcrypt hashes |
 | Refresh tokens | only a SHA-256 hash is stored |
-| Transcripts and answers | stored in the database (not encrypted at rest; see limits) |
+| Sensitive DB text fields (`deceased_name`, `consent_text`, transcripts, raw WHO values, read-back summary, evidence lines, pre-filled forms, signature answer snapshots) | application-layer Fernet encryption (`EncryptedText`, `enc::` prefix via `AUDIO_ENCRYPTION_KEY`) with seamless fallback for legacy plaintext rows |
 
 ## 6. Data stored in the browser
 
@@ -155,10 +156,9 @@ Tests: `tests/test_answer_lock.py`.
 - **Scripts running inside the page.** Keeping the token in memory and the key non-extractable stops them from taking
   credentials away, but code running in the page while a user is signed in can still make requests and ask the browser to
   decrypt. Keep dependencies and any added scripts under control.
-- **Transcripts and answers are not encrypted at rest** in the database, and withdrawal deletes audio only, not
-  transcripts or answers. There is no data-erasure option yet.
+- **Sensitive narrative/form fields, names, consent wording, and audio are Fernet-encrypted on the server, while non-PII metadata and co-located keys share the app host.** `AUDIO_ENCRYPTION_KEY` encrypts audio blobs (locally or uploaded as ciphertext to S3 when `AUDIO_STORAGE_BACKEND=s3`) and sensitive DB text (`EncryptedText`), whereas structured metadata (age, sex, normalized categorical WHO codes, cause labels) stays queryable in SQL columns and anyone holding both the DB and `AUDIO_ENCRYPTION_KEY` can decrypt. Production deployments should store keys in a dedicated KMS / secret manager. Withdrawing consent stops processing and deletes audio; for **unsigned** cases, the owner can also erase the full case record (`DELETE /api/cases/{id}`). Signed death records remain locked and cannot be erased.
 - **The consent wording has not been legally reviewed**, and nothing proves *who* answered yes.
-- **Login lockout is per server process** (in memory).
+- **Login lockout & API rate limits**: Login throttling uses Redis (`REDIS_URL`) or the shared database (`login_fail_events` table) across replicas, with in-memory fallback only if neither is reachable; optional per-IP API rate limiting (`API_RATE_LIMIT_PER_MINUTE`) uses Redis or process-local windows.
 - **Detecting changes is not preventing them:** the answer fingerprint shows that something changed, not when or by whom,
   and someone with direct database access can still edit rows.
 - **Family and health worker can't share one case.** Accounts are separate, so a case is visible only to its creator

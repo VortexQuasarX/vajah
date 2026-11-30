@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.access import ensure_consent_active, get_accessible_case
 from app.auth import get_current_user
+from app.config import settings
 from app.crypto import save_encrypted_audio
 from app.database import get_db
 from app.models import BenefitClaim, Case, User
@@ -12,6 +13,7 @@ from app.schemas import BenefitClaimOut, BenefitsAssessRequest, ClaimUpdateReque
 from app.services.benefits_service import evaluate_benefits
 from app.services.gemini_service import extract_benefits_from_voice
 from app.services.stt_service import transcribe_audio
+from app.services.tts_service import synthesize_speech_b64
 
 router = APIRouter(prefix="/api/claims", tags=["claims"])
 
@@ -37,7 +39,7 @@ def list_claims(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    get_accessible_case(db, case_id, current_user, allow_doctor=True)
+    get_accessible_case(db, case_id, current_user, allow_doctor=True, allow_shared=True)
     rows = db.query(BenefitClaim).filter(BenefitClaim.case_id == case_id).all()
     return [_serialize_claim(r) for r in rows]
 
@@ -90,7 +92,7 @@ def assess_claims(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    case = get_accessible_case(db, case_id, current_user, allow_doctor=False)
+    case = get_accessible_case(db, case_id, current_user, allow_doctor=False, allow_shared=True)
     ensure_consent_active(case)
     return _upsert_claims(db, case, body)
 
@@ -103,7 +105,7 @@ async def assess_claims_by_voice(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    case = get_accessible_case(db, case_id, current_user, allow_doctor=False)
+    case = get_accessible_case(db, case_id, current_user, allow_doctor=False, allow_shared=True)
     ensure_consent_active(case)
 
     transcript = (text_input or "").strip()
@@ -150,6 +152,8 @@ async def transcribe_claims_audio(
     raw_bytes = await audio_file.read()
     if not raw_bytes:
         return {"transcript": "", "provider": "none"}
+    if len(raw_bytes) > settings.max_audio_bytes:
+        raise HTTPException(status_code=413, detail="Audio upload exceeds maximum allowed size (10 MB)")
     transcript, provider = await transcribe_audio(
         raw_bytes,
         filename=audio_file.filename or "audio.webm",
@@ -157,6 +161,16 @@ async def transcribe_claims_audio(
         language_code=language_code,
     )
     return {"transcript": transcript, "provider": provider}
+
+
+@router.post("/speak", response_model=dict)
+async def speak_claims_prompt(
+    text: str = Form(...),
+    language_code: str = Form(default="ta-IN"),
+    current_user: User = Depends(get_current_user),
+):
+    audio_b64 = await synthesize_speech_b64(text[:480], language_code=language_code)
+    return {"audio_b64": audio_b64, "mime_type": "audio/wav"}
 
 
 @router.patch("/{claim_id}", response_model=BenefitClaimOut)
@@ -169,7 +183,7 @@ def update_claim(
     row = db.query(BenefitClaim).filter(BenefitClaim.id == claim_id).first()
     if not row:
         raise HTTPException(status_code=404, detail="Claim not found")
-    get_accessible_case(db, row.case_id, current_user, allow_doctor=False)
+    get_accessible_case(db, row.case_id, current_user, allow_doctor=False, allow_shared=True)
 
     if body.claim_status is not None:
         row.claim_status = body.claim_status

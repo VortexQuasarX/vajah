@@ -8,11 +8,12 @@ from app.access import ensure_answers_editable, ensure_consent_active, get_acces
 from app.auth import get_current_user
 from app.crypto import purge_case_audio, save_encrypted_audio
 from app.database import get_db
-from app.models import BenefitClaim, Case, CauseAssessment, CauseSignature, User, WhoAnswer
+from app.models import BenefitClaim, Case, CaseInvite, CauseAssessment, CauseSignature, User, WhoAnswer
 from app.schemas import (
     CallCreateRequest,
     CaseCreateRequest,
     CaseOut,
+    CaseShareRequest,
     CaseStatusUpdate,
     CauseAmendRequest,
     CauseCardOut,
@@ -52,6 +53,15 @@ router = APIRouter(prefix="/api/cases", tags=["cases"])
 
 def _serialize_case(case: Case) -> CaseOut:
     turns = sorted(case.turns, key=lambda t: t.turn_index)
+    shared_with_username = None
+    if case.shared_with_user_id:
+        sess = object_session(case)
+        if sess is not None:
+            shared_with_username = (
+                sess.query(User.username)
+                .filter(User.id == case.shared_with_user_id)
+                .scalar()
+            )
     return CaseOut(
         id=case.id,
         entry_mode=case.entry_mode,
@@ -72,6 +82,7 @@ def _serialize_case(case: Case) -> CaseOut:
         death_over_one_year=case.death_over_one_year,
         readback_summary_hi=case.readback_summary_hi,
         readback_confirmed=case.readback_confirmed,
+        shared_with_username=shared_with_username,
         created_at=case.created_at,
         who_answers=[
             WhoAnswerOut(
@@ -191,7 +202,7 @@ def create_call_case(
 
 @router.get("/{case_id}", response_model=CaseOut)
 def get_case(case_id: str, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
-    case = get_accessible_case(db, case_id, current_user, allow_doctor=True)
+    case = get_accessible_case(db, case_id, current_user, allow_doctor=True, allow_shared=True)
     return _serialize_case(case)
 
 
@@ -244,6 +255,25 @@ def delete_case_audio(case_id: str, db: Session = Depends(get_db), current_user:
         t.audio_enc_path = None
     db.commit()
     return {"case_id": case_id, "deleted_files": deleted}
+
+
+@router.delete("/{case_id}")
+def erase_case_data(case_id: str, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    """Full data erasure for an unsigned case owned by the requester."""
+    case = get_accessible_case(db, case_id, current_user, allow_doctor=False)
+    if case.status == "signed":
+        raise HTTPException(
+            status_code=409,
+            detail="Signed death records are legally locked and cannot be erased.",
+        )
+    for w in case.who_answers:
+        w.evidence_turn_id = None
+    db.flush()
+    db.query(CaseInvite).filter(CaseInvite.case_id == case.id).delete()
+    deleted_files = purge_case_audio(case.id)
+    db.delete(case)
+    db.commit()
+    return {"case_id": case_id, "erased": True, "deleted_files": deleted_files}
 
 
 async def _build_readback_summary(case: Case) -> str:
@@ -432,7 +462,7 @@ def get_cause_card(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    get_accessible_case(db, case_id, current_user, allow_doctor=True)
+    get_accessible_case(db, case_id, current_user, allow_doctor=True, allow_shared=True)
     ca = db.query(CauseAssessment).filter(CauseAssessment.case_id == case_id).first()
     if not ca:
         raise HTTPException(status_code=404, detail="Cause assessment not computed yet")
@@ -626,7 +656,7 @@ def get_cause_history(
     current_user: User = Depends(get_current_user),
 ):
     """Every signature and amendment, oldest first."""
-    case = get_accessible_case(db, case_id, current_user, allow_doctor=True)
+    case = get_accessible_case(db, case_id, current_user, allow_doctor=True, allow_shared=True)
     ca = db.query(CauseAssessment).filter(CauseAssessment.case_id == case.id).first()
     rows = (
         db.query(CauseSignature)
@@ -661,3 +691,45 @@ def get_cause_history(
             )
         )
     return out
+
+
+@router.post("/{case_id}/share", response_model=CaseOut)
+def share_case_with_helper(
+    case_id: str,
+    req: CaseShareRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Owner hands off a case to a family helper or ASHA health worker (non-doctor)."""
+    case = get_accessible_case(db, case_id, current_user, allow_doctor=False, allow_shared=False)
+    ensure_consent_active(case)
+
+    username = req.username.strip()
+    target = db.query(User).filter(User.username == username).first()
+    if not target:
+        raise HTTPException(status_code=404, detail="Target user not found")
+    if target.id == case.created_by:
+        raise HTTPException(status_code=400, detail="Case is already owned by this user")
+    if target.role == "doctor":
+        raise HTTPException(status_code=400, detail="Use doctor invite to assign a doctor")
+    if not getattr(target, "active", True):
+        raise HTTPException(status_code=400, detail="Target user account is inactive")
+
+    case.shared_with_user_id = target.id
+    db.commit()
+    db.refresh(case)
+    return _serialize_case(case)
+
+
+@router.delete("/{case_id}/share", response_model=CaseOut)
+def revoke_case_share(
+    case_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Owner revokes health-worker / family helper handoff access."""
+    case = get_accessible_case(db, case_id, current_user, allow_doctor=False, allow_shared=False)
+    case.shared_with_user_id = None
+    db.commit()
+    db.refresh(case)
+    return _serialize_case(case)

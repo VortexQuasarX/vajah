@@ -27,11 +27,15 @@ def doctor_is_assigned(db: Session, case_id: str, user: User) -> bool:
 
 
 def visible_cases_query(db: Session, user: User) -> Query:
-    """Cases this user may see: ones they created, plus (for doctors) ones they accepted an invite for."""
+    """Cases this user may see: created, handed off to them, or (for doctors) accepted invite."""
     q = db.query(Case)
     if user.role == "doctor":
-        return q.filter((Case.created_by == user.id) | (Case.id.in_(_accepted_case_ids(db, user.id))))
-    return q.filter(Case.created_by == user.id)
+        return q.filter(
+            (Case.created_by == user.id)
+            | (Case.shared_with_user_id == user.id)
+            | (Case.id.in_(_accepted_case_ids(db, user.id)))
+        )
+    return q.filter((Case.created_by == user.id) | (Case.shared_with_user_id == user.id))
 
 
 def get_accessible_case(
@@ -40,17 +44,22 @@ def get_accessible_case(
     user: User,
     *,
     allow_doctor: bool = False,
+    allow_shared: bool = False,
 ) -> Case:
     """
     Load a case the user is allowed to act on, or raise 404.
 
-    Owners always have access. A doctor has access only where allow_doctor=True
-    AND they have accepted an invite for this specific case. 404 is used for both
-    'missing' and 'not yours' so case IDs cannot be probed.
+    Owners always have access. Shared health workers/family helpers have access where
+    allow_shared=True. Doctors have access where allow_doctor=True AND they accepted
+    an invite for this specific case. 404 is returned for both missing and unauthorized.
     """
     case: Optional[Case] = db.query(Case).filter(Case.id == case_id).first()
     if case is not None:
-        if case.created_by == user.id or (allow_doctor and doctor_is_assigned(db, case.id, user)):
+        if case.created_by == user.id:
+            return case
+        if allow_shared and case.shared_with_user_id == user.id:
+            return case
+        if allow_doctor and doctor_is_assigned(db, case.id, user):
             return case
     raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found")
 

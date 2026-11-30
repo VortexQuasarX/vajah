@@ -1,0 +1,17 @@
+{
+  "name": "Vajah · வஜா — Verbal Autopsy & Death Benefits",
+  "short_name": "Vajah",
+  "description": "Gentle multilingual voice agent for WHO Verbal Autopsy & family social-benefit guidance.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#faf7f2",
+  "theme_color": "#065f46",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

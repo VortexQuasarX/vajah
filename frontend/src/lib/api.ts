@@ -394,3 +394,35 @@ export function withdrawConsent(caseId: string): Promise<CaseItem> {
 export function createCallCase(language_code: "ta-IN" | "tanglish" | "en-IN"): Promise<CaseItem> {
   return apiFetch<CaseItem>("/api/cases/call", { method: "POST", body: JSON.stringify({ language_code }) });
 }
+
+export function eraseCase(caseId: string): Promise<{ case_id: string; erased: boolean; deleted_files: number }> {
+  return apiFetch<{ case_id: string; erased: boolean; deleted_files: number }>(`/api/cases/${caseId}`, {
+    method: "DELETE",
+  });
+}
+
+export function shareCase(caseId: string, username: string): Promise<CaseItem> {
+  return apiFetch<CaseItem>(`/api/cases/${caseId}/share`, {
+    method: "POST",
+    body: JSON.stringify({ username }),
+  });
+}
+
+export function unshareCase(caseId: string): Promise<CaseItem> {
+  return apiFetch<CaseItem>(`/api/cases/${caseId}/share`, {
+    method: "DELETE",
+  });
+}
+
+export function speakClaimsPrompt(
+  text: string,
+  languageCode = "ta-IN"
+): Promise<{ audio_b64?: string | null; mime_type: string }> {
+  const form = new FormData();
+  form.append("text", text);
+  form.append("language_code", languageCode);
+  return apiFetch<{ audio_b64?: string | null; mime_type: string }>("/api/claims/speak", {
+    method: "POST",
+    body: form,
+  });
+}

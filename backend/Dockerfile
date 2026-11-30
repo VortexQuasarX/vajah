@@ -18,7 +18,13 @@ RUN uv sync --frozen --no-dev --no-install-project
 COPY app ./app
 
 # Non-root user. The app writes its DB, audio and generated keys under /app, so the user owns it.
-RUN useradd --system --uid 10001 --home-dir /app vajah \
+ARG INSTALL_OPENVA=false
+RUN if [ "$INSTALL_OPENVA" = "true" ]; then \
+      apt-get update && apt-get install -y --no-install-recommends r-base-core \
+      && Rscript -e "install.packages(c('InterVA5', 'openVA'), repos='https://cloud.r-project.org')" \
+      && rm -rf /var/lib/apt/lists/*; \
+    fi \
+    && useradd --system --uid 10001 --home-dir /app vajah \
     && mkdir -p /app/encrypted_audio /data \
     && chown -R vajah:vajah /app /data
 USER vajah

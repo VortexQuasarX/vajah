@@ -13,6 +13,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import relationship
 
+from app.crypto import EncryptedText
 from app.database import Base
 
 
@@ -44,9 +45,10 @@ class Case(Base):
 
     id = Column(String, primary_key=True, default=_uuid)
     created_by = Column(String, ForeignKey("users.id"), nullable=False)
+    shared_with_user_id = Column(String, ForeignKey("users.id"), nullable=True, index=True)
     entry_mode = Column(String, nullable=False, default="asha")  # 'asha' | 'family'
     language_code = Column(String, nullable=False, default="ta-IN")  # 'ta-IN' | 'tanglish' | 'en-IN'
-    deceased_name = Column(String, nullable=True)
+    deceased_name = Column(EncryptedText, nullable=True)
     age_years = Column(Integer, nullable=False)
     sex = Column(String, nullable=False)  # 'female' | 'male' | 'other'
     respondent_relation = Column(String, nullable=False, default="family_member")
@@ -57,14 +59,14 @@ class Case(Base):
     consent_given_at = Column(DateTime, nullable=True)
     consent_withdrawn_at = Column(DateTime, nullable=True)
     consent_text_version = Column(String, nullable=True)
-    consent_text = Column(Text, nullable=True)  # the exact wording the family was shown/told
+    consent_text = Column(EncryptedText, nullable=True)  # the exact wording the family was shown/told
     consent_audio_path = Column(String, nullable=True)
     status = Column(String, nullable=False, default="in_progress")
     # Voice-call cases only: where the guided conversation is (see services/call_service.py). NULL = form-created case.
     call_step = Column(String, nullable=True)
     sensitivity_flag = Column(String, nullable=False, default="none")
     death_over_one_year = Column(Boolean, nullable=False, default=False)
-    readback_summary_hi = Column(Text, nullable=True)
+    readback_summary_hi = Column(EncryptedText, nullable=True)
     readback_confirmed = Column(Boolean, nullable=False, default=False)
     created_at = Column(DateTime, default=_utcnow)
     updated_at = Column(DateTime, default=_utcnow, onupdate=_utcnow)
@@ -84,7 +86,7 @@ class InterviewTurn(Base):
     speaker = Column(String, nullable=False)  # 'vajah' | 'family'
     who_question_id = Column(String, nullable=True)
     prompt_text_hi = Column(Text, nullable=True)
-    transcript_text = Column(Text, nullable=True)
+    transcript_text = Column(EncryptedText, nullable=True)
     stt_provider = Column(String, nullable=True)  # 'sarvam' | 'whisper' | 'manual'
     audio_enc_path = Column(String, nullable=True)
     confidence = Column(Float, nullable=True)
@@ -102,7 +104,7 @@ class WhoAnswer(Base):
     case_id = Column(String, ForeignKey("cases.id"), nullable=False, index=True)
     who_question_id = Column(String, nullable=False)
     question_label = Column(String, nullable=False)
-    raw_value = Column(Text, nullable=True)
+    raw_value = Column(EncryptedText, nullable=True)
     normalized_value = Column(String, nullable=True)  # 'Y' | 'N' | 'DK' | duration/text
     confidence = Column(Float, nullable=False, default=0.0)
     followup_count = Column(Integer, nullable=False, default=0)
@@ -120,7 +122,7 @@ class CauseAssessment(Base):
     case_id = Column(String, ForeignKey("cases.id"), unique=True, nullable=False)
     interva_top3_json = Column(Text, nullable=False, default="[]")
     gemini_top3_json = Column(Text, nullable=False, default="[]")
-    evidence_lines_json = Column(Text, nullable=False, default="[]")
+    evidence_lines_json = Column(EncryptedText, nullable=False, default="[]")
     disagreement_flag = Column(Boolean, nullable=False, default=False)
     engine_mode = Column(String, nullable=False, default="fallback")
     gemini_status = Column(String, nullable=False, default="ok")  # ok | no_suggestion | unavailable | skipped
@@ -143,7 +145,7 @@ class BenefitClaim(Base):
     amount_inr = Column(Integer, nullable=False, default=0)
     eligibility_status = Column(String, nullable=False, default="needs_verification")
     eligibility_reason = Column(Text, nullable=True)
-    prefilled_form_json = Column(Text, nullable=False, default="{}")
+    prefilled_form_json = Column(EncryptedText, nullable=False, default="{}")
     required_docs_json = Column(Text, nullable=False, default="[]")
     claim_status = Column(String, nullable=False, default="drafted")  # 'drafted' | 'submitted' | 'paid'
     updated_at = Column(DateTime, default=_utcnow, onupdate=_utcnow)
@@ -187,7 +189,7 @@ class CauseSignature(Base):
     doctor_override_note = Column(Text, nullable=True)
     amendment_reason = Column(Text, nullable=True)
     answers_digest = Column(String, nullable=True)  # sha256 of the WHO answers as the doctor saw them
-    answers_snapshot = Column(Text, nullable=True)  # the same answers, so a change can be examined
+    answers_snapshot = Column(EncryptedText, nullable=True)  # the same answers, so a change can be examined
     signed_by = Column(String, ForeignKey("users.id"), nullable=False)
     signed_at = Column(DateTime, default=_utcnow, nullable=False)
 
@@ -213,3 +215,14 @@ class AuthSession(Base):
     user_agent = Column(String, nullable=True)
 
     user = relationship("User", foreign_keys=[user_id])
+
+
+class LoginFailEvent(Base):
+    """Shared failed-login window across multi-replica deployments."""
+
+    __tablename__ = "login_fail_events"
+
+    id = Column(String, primary_key=True, default=_uuid)
+    username = Column(String, nullable=False, index=True)
+    client_ip = Column(String, nullable=False, index=True)
+    failed_at = Column(Float, nullable=False, index=True)

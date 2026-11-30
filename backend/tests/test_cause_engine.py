@@ -255,3 +255,19 @@ def test_api_with_symptoms_uses_rules_and_has_no_fake_second_opinion():
         quotes = {l["quote"] for l in card["evidence_lines"]}
         assert quotes and all(q in ("yes he had a fever", "yes a cough") for q in quotes)  # the family's own words for reported findings
         assert "I need to stop" not in " ".join(quotes)
+
+
+def test_validate_r_output_contract():
+    from app.services.interva_service import _validate_r_output
+
+    valid = _validate_r_output([
+        {"cause": "Ischaemic heart disease", "icd10": "i21", "probability": 0.62},
+        {"cause": "Acute respiratory infection", "icd10": "J18", "probability": 0.25},
+    ])
+    assert len(valid) == 2
+    assert valid[0]["icd10"] == "I21"
+    assert valid[0]["probability"] == 0.62
+
+    # Raw getTopCOD output without valid ICD-10 / probability is cleanly rejected
+    assert _validate_r_output([{"ID": "case1", "cause1": "Heart disease"}]) == []
+    assert _validate_r_output([{"cause": "Heart", "icd10": "INVALID", "probability": 0.5}]) == []

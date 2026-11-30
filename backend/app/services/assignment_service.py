@@ -165,9 +165,18 @@ def expire_overdue_invites(db: Session, now: Optional[datetime] = None) -> int:
         inv.status = "expired"
         inv.responded_at = now
     db.flush()
+    escalated: List[tuple[Optional[User], Case, CaseInvite]] = []
     for inv in overdue:
         case = db.query(Case).filter(Case.id == inv.case_id).first()
         if case:
-            escalate_case(db, case)
+            new_inv = escalate_case(db, case)
+            if new_inv is not None:
+                doc = db.query(User).filter(User.id == new_inv.doctor_id).first()
+                escalated.append((doc, case, new_inv))
     db.commit()
+    if escalated:
+        from app.services.notifications import notify_doctor_invite
+
+        for doc, case, new_inv in escalated:
+            notify_doctor_invite(doc, case, new_inv)
     return len(overdue)
