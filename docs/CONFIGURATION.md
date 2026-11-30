@@ -11,8 +11,8 @@ All settings are environment variables. The backend reads them (and a `.env` fil
 
 | Variable | Default | Notes |
 |---|---|---|
-| `JWT_SECRET` | generated into `backend/.local_jwt_secret` | signs access tokens. **Set it in production**: a generated one is lost if the container is recreated, which ends every session. Generate: `python3 -c "import secrets;print(secrets.token_urlsafe(48))"` |
-| `AUDIO_ENCRYPTION_KEY` | generated into `backend/.local_audio_key` | Fernet key for stored audio. **Set it in production**: if lost, stored audio becomes unreadable. Generate: `python3 -c "from cryptography.fernet import Fernet;print(Fernet.generate_key().decode())"` |
+| `JWT_SECRET` | generated into `LOCAL_SECRETS_DIR/.local_jwt_secret` | signs access tokens. **Set it in production.** A generated one is kept in `LOCAL_SECRETS_DIR` (the data volume in Docker). Generate: `python3 -c "import secrets;print(secrets.token_urlsafe(48))"` |
+| `AUDIO_ENCRYPTION_KEY` | generated into `LOCAL_SECRETS_DIR/.local_audio_key` | Fernet key for stored audio and sensitive database text. **Set it in production** and back it up: if it is lost or changed, existing data cannot be read. Generate: `python3 -c "from cryptography.fernet import Fernet;print(Fernet.generate_key().decode())"` |
 | `ELEVENLABS_API_KEY` | empty | optional; when set, ElevenLabs is tried first for speech in both directions. Check it with `backend/scripts/check_elevenlabs.py` |
 | `ELEVENLABS_VOICE_ID` / `ELEVENLABS_TTS_MODEL` / `ELEVENLABS_STT_MODEL` | account's first default voice / `eleven_flash_v2_5` / `scribe_v3` | Voice Library voices are not available through the API on the free plan |
 | `SARVAM_API_KEY` | empty | speech-to-text and text-to-speech; without it the app falls back (browser speech, Gemini audio, Whisper) |
@@ -47,7 +47,9 @@ All settings are environment variables. The backend reads them (and a `.env` fil
 
 | Variable | Default | Notes |
 |---|---|---|
-| `DATABASE_URL` | `sqlite:///backend/vajah.db` | SQLite (single replica) or PostgreSQL (`postgresql+psycopg://...`, run `alembic upgrade head`) |
+| `DATABASE_URL` | `sqlite:///backend/vajah.db` | SQLite (single replica) or PostgreSQL (`postgresql+psycopg://...`, run `alembic upgrade head`). Docker Compose ignores it: use `DOCKER_DATABASE_URL` |
+| `DOCKER_DATABASE_URL` | SQLite in the data volume | Docker Compose only: another database for the backend container |
+| `LOCAL_SECRETS_DIR` | `backend/` (`/data` in Docker) | where generated keys are kept. It must last as long as the data they protect |
 | `ENCRYPTED_AUDIO_DIR` | `backend/encrypted_audio` | where encrypted audio is kept when `AUDIO_STORAGE_BACKEND=local` |
 | `AUDIO_STORAGE_BACKEND` | `local` | `local` or `s3` (Fernet-encrypted uploads via `AUDIO_S3_BUCKET` / `AUDIO_S3_ENDPOINT_URL`) |
 | `REDIS_URL` | blank | optional Redis URL for shared login throttling and API rate limiting across replicas |
@@ -68,8 +70,17 @@ All settings are environment variables. The backend reads them (and a `.env` fil
 
 ## Docker and the pipeline
 
-`docker-compose.yml` passes through `JWT_SECRET`, `AUDIO_ENCRYPTION_KEY`, `COOKIE_SECURE`, `PRIVILEGED_SIGNUP_CODE`,
-`SEED_DEMO_DATA`, `DATABASE_URL`, `AUDIO_STORAGE_BACKEND`, `AUDIO_S3_BUCKET`, `AUDIO_S3_ENDPOINT_URL`, `REDIS_URL`, `API_RATE_LIMIT_PER_MINUTE`, `NOTIFY_WEBHOOK_URL`, `SMTP_HOST`, and the API keys plus `CORS_ORIGINS`, passes `NEXT_PUBLIC_API_URL` and `NEXT_PUBLIC_DEMO_LOGINS` to the frontend build, and keeps local SQLite/audio on `backend_data` at `/data`.
+`docker compose up` needs no `.env` file. `docker-compose.yml` passes every setting above to the backend container; an
+empty value or a `your_..._here` placeholder means "use the default". It sets `DATABASE_URL`, `ENCRYPTED_AUDIO_DIR` and
+`LOCAL_SECRETS_DIR` itself, so the SQLite database, audio and generated keys stay together in the `backend_data` volume
+(`/data`). `NEXT_PUBLIC_API_URL` and `NEXT_PUBLIC_DEMO_LOGINS` are passed to the frontend image build. No S3 or Redis
+server is included or needed.
+
+**Upgrading a container started with an older Compose file:** its generated key was kept inside the container. Before
+recreating it, copy the key into the volume:
+`docker compose exec backend cp /app/.local_audio_key /data/` (skip this if you set `AUDIO_ENCRYPTION_KEY`). Also check
+where its database was: if your `.env` set a relative `DATABASE_URL`, it is inside the container, not in the volume.
+
 GitHub secrets and variables for publishing images are in [CI-CD.md](CI-CD.md).
 
 ## Production checklist

@@ -63,11 +63,21 @@ npm run dev
 ```
 
 ### Option C: Docker Compose
+No `.env` file and no API keys are needed. From the whole repository (the images are built from `backend/` and
+`frontend/`):
 ```bash
-cp .env.example .env
-docker compose up --build
+docker compose up
 ```
-- Uses [`docker-compose.yml`](docker-compose.yml). Set `DATABASE_URL`, `AUDIO_STORAGE_BACKEND=s3`, and `REDIS_URL` in `.env` when scaling multiple backend replicas.
+Then open **http://localhost:3000** (ports 3000 and 8001 must be free) and sign in with a
+[demo account](#demo-accounts-local-development-only). The first start builds the images and takes a few minutes.
+After changing the code, use `docker compose up --build`.
+
+- Without a speech key the call screen says **"Speech key not set"**: Vajah's words are shown and you type your answers.
+- To hear the call, copy [`.env.example`](.env.example) to `.env`, add your own key (for example `ELEVENLABS_API_KEY`),
+  and run `docker compose up` again.
+- The database, recordings and generated keys are kept in the `backend_data` volume. `docker compose down` keeps them;
+  `docker compose down -v` deletes them.
+- S3 and Redis are optional and not needed here. For another database use `DOCKER_DATABASE_URL`.
 - To include `R` and `openVA::InterVA5` in the backend image:
   ```bash
   docker build --build-arg INSTALL_OPENVA=true -t vajah-backend ./backend

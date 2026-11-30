@@ -6,7 +6,7 @@ from cryptography.fernet import Fernet, InvalidToken
 from sqlalchemy import Text
 from sqlalchemy.types import TypeDecorator
 
-from app.config import BACKEND_DIR, settings
+from app.config import settings
 
 _ENC_PREFIX = "enc::"
 
@@ -15,12 +15,14 @@ def _get_fernet() -> Fernet:
     """Return Fernet cipher from AUDIO_ENCRYPTION_KEY or a local dev key file."""
     key = settings.audio_encryption_key.strip()
     if not key:
-        key_file = BACKEND_DIR / ".local_audio_key"
+        key_file = settings.local_secrets_dir / ".local_audio_key"
         if key_file.exists():
             key = key_file.read_text(encoding="utf-8").strip()
         else:
             key = Fernet.generate_key().decode("utf-8")
+            key_file.parent.mkdir(parents=True, exist_ok=True)
             key_file.write_text(key, encoding="utf-8")
+            key_file.chmod(0o600)
     return Fernet(key.encode("utf-8"))
 
 

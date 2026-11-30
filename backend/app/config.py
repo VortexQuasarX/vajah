@@ -8,17 +8,19 @@ ROOT_DIR = Path(__file__).resolve().parents[2]
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 
 
-def _resolve_jwt_secret(configured: str) -> str:
+def _resolve_jwt_secret(configured: str, secrets_dir: Path) -> str:
     val = configured.strip()
     if len(val) >= 32 and val != "change-this-in-production-vajah-secret":
         return val
-    secret_file = BACKEND_DIR / ".local_jwt_secret"
+    secret_file = secrets_dir / ".local_jwt_secret"
     if secret_file.exists():
         stored = secret_file.read_text(encoding="utf-8").strip()
         if len(stored) >= 32:
             return stored
     generated = secrets.token_urlsafe(48)
+    secrets_dir.mkdir(parents=True, exist_ok=True)
     secret_file.write_text(generated, encoding="utf-8")
+    secret_file.chmod(0o600)
     return generated
 
 
@@ -83,6 +85,9 @@ class Settings(BaseSettings):
     max_audio_bytes: int = 10 * 1024 * 1024  # 10 MB cap
 
     encrypted_audio_dir: Path = BACKEND_DIR / "encrypted_audio"
+    # Where keys generated for you are kept when JWT_SECRET / AUDIO_ENCRYPTION_KEY are not set. They must live as long
+    # as the data they protect, so in Docker this points into the data volume.
+    local_secrets_dir: Path = BACKEND_DIR
     audio_storage_backend: str = "local"  # 'local' | 's3'
     audio_s3_bucket: str = ""
     audio_s3_prefix: str = "vajah-audio"
@@ -97,6 +102,20 @@ class Settings(BaseSettings):
     smtp_username: str = ""
     smtp_password: str = ""
     smtp_from_email: str = "noreply@vajah.local"
+
+    @model_validator(mode="before")
+    @classmethod
+    def _ignore_empty_and_placeholder_values(cls, data):
+        """
+        'NAME=' and the 'your_..._here' placeholders of .env.example mean "not set": use the default. Docker Compose
+        passes unset variables as empty text, which would otherwise break numbers and erase default model names.
+        """
+        if isinstance(data, dict):
+            return {
+                k: v for k, v in data.items()
+                if not (isinstance(v, str) and (not v.strip() or v.strip().startswith("your_")))
+            }
+        return data
 
     @model_validator(mode="after")
     def _replace_retired_models(self):
@@ -116,5 +135,5 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
-settings.jwt_secret = _resolve_jwt_secret(settings.jwt_secret)
+settings.jwt_secret = _resolve_jwt_secret(settings.jwt_secret, settings.local_secrets_dir)
 settings.encrypted_audio_dir.mkdir(parents=True, exist_ok=True)
