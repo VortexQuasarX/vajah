@@ -69,6 +69,8 @@ export interface InterviewTurnResponse {
   paused_for_care: boolean;
   sensitivity_flag: string;
   death_over_one_year?: boolean;
+  /** Voice call only. */
+  stage?: "consent" | "about" | "questions" | "summary" | "doctor" | "done" | "ended" | null;
 }
 
 export interface ReadbackResponse {

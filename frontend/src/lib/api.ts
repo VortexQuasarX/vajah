@@ -389,3 +389,8 @@ export function getCauseHistory(caseId: string): Promise<CauseSignature[]> {
 export function withdrawConsent(caseId: string): Promise<CaseItem> {
   return apiFetch<CaseItem>(`/api/cases/${caseId}/consent/withdraw`, { method: "POST" });
 }
+
+/** A voice call starts with only the language; the rest is asked in the conversation, after consent. */
+export function createCallCase(language_code: "ta-IN" | "tanglish" | "en-IN"): Promise<CaseItem> {
+  return apiFetch<CaseItem>("/api/cases/call", { method: "POST", body: JSON.stringify({ language_code }) });
+}

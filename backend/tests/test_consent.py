@@ -58,7 +58,7 @@ def test_consent_script_fits_tts_and_names_processors(lang, monkeypatch):
     monkeypatch.setattr(settings, "openai_api_key", "sk-test")
     with_openai = consent_script(lang)
     assert "OpenAI" in with_openai
-    assert len(plain) < 470 and len(with_openai) < 470  # text-to-speech accepts ~480 characters
+    assert len(plain) < 470 and len(with_openai) < 470  # short enough to listen to
 
 
 def test_creating_a_case_never_pre_grants_consent():

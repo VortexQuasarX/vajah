@@ -10,6 +10,7 @@ from app.crypto import purge_case_audio, save_encrypted_audio
 from app.database import get_db
 from app.models import BenefitClaim, Case, CauseAssessment, CauseSignature, User, WhoAnswer
 from app.schemas import (
+    CallCreateRequest,
     CaseCreateRequest,
     CaseOut,
     CaseStatusUpdate,
@@ -34,6 +35,7 @@ from app.services.gemini_service import (
     rank_causes_with_gemini,
 )
 from app.services.answers_integrity import snapshot_answers
+from app.services.call_service import UNKNOWN_SEX
 from app.services.cause_engine import (
     UNDETERMINED,
     assess_evidence,
@@ -150,6 +152,34 @@ def create_case(
         consent_given=False,  # consent is asked for, and recorded, when the interview starts
         consent_status="pending",
         status="in_progress",
+    )
+    db.add(case)
+    db.flush()
+    initialize_case_who_answers(db, case, phase1_only=False)
+    db.commit()
+    db.refresh(case)
+    return _serialize_case(case)
+
+
+@router.post("/call", response_model=CaseOut, status_code=status.HTTP_201_CREATED)
+def create_call_case(
+    body: CallCreateRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Open a case for a guided voice call. Nothing about the person who died is known or asked yet."""
+    case = Case(
+        created_by=current_user.id,
+        entry_mode="family",
+        language_code=body.language_code,
+        age_years=0,  # placeholders until the family says (only after consent)
+        sex=UNKNOWN_SEX,
+        respondent_relation="family_member",
+        respondent_present_at_death=None,
+        consent_given=False,
+        consent_status="pending",
+        status="in_progress",
+        call_step="consent",
     )
     db.add(case)
     db.flush()

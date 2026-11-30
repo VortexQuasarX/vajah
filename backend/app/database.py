@@ -32,6 +32,8 @@ def init_db() -> None:
             cols = [row[1] for row in conn.execute(text("PRAGMA table_info(cases)")).fetchall()]
             if "language_code" not in cols:
                 conn.execute(text("ALTER TABLE cases ADD COLUMN language_code VARCHAR DEFAULT 'ta-IN' NOT NULL"))
+            if "call_step" not in cols:
+                conn.execute(text("ALTER TABLE cases ADD COLUMN call_step VARCHAR"))
             consent_cols = {
                 "consent_status": "VARCHAR DEFAULT 'pending' NOT NULL",
                 "consent_method": "VARCHAR",

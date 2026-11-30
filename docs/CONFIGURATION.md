@@ -48,8 +48,10 @@ All settings are environment variables. The backend reads them (and a `.env` fil
 | `DATABASE_URL` | `sqlite:///backend/vajah.db` | SQLite; one backend replica only |
 | `ENCRYPTED_AUDIO_DIR` | `backend/encrypted_audio` | where encrypted audio is kept |
 | `MAX_AUDIO_BYTES` | `10485760` | upload cap (10 MB) |
-| `SARVAM_STT_MODEL` / `SARVAM_TTS_MODEL` / `SARVAM_TTS_SPEAKER` | `saaras:v3` / `bulbul:v2` / `anushka` | speech models |
-| `GEMINI_MODEL` | `gemini-3.5-flash-lite` | language model |
+| `SARVAM_STT_MODEL` / `SARVAM_TTS_MODEL` / `SARVAM_TTS_SPEAKER` | `saaras:v3` / `bulbul:v3` / `kavitha` | speech models |
+| `GEMINI_MODEL` | `gemini-3.5-flash-lite` | language model (`gemini-2.5-flash`, now unavailable, is replaced automatically) |
+| `GEMINI_TTS_MODEL` / `GEMINI_TTS_VOICE` | `gemini-3.8-flash-lite-tts` / `Kore` | spoken replies when Sarvam is unavailable. Google's free tier reported a limit of **10 requests per day** (seen 29 Nov 2026), too few for a call |
+| `GEMINI_STT_MODEL` / `GEMINI_STT_BACKUP_MODEL` | `gemini-3.5-flash-lite` / `gemini-3.5-flash` | transcription when Sarvam is unavailable |
 
 ## Frontend (build time)
 
