@@ -56,11 +56,13 @@ TAGS=("sha-$SHA")
 [[ -n "$VERSION" ]] && TAGS+=("$VERSION")
 if $FORCE_LATEST || [[ "$BRANCH" == "main" ]]; then TAGS+=("latest"); fi
 API_URL="${NEXT_PUBLIC_API_URL:-http://localhost:8001}"
+DEMO_LOGINS="${NEXT_PUBLIC_DEMO_LOGINS:-true}"
 
 echo "Docker Hub account : $USER_NS"
 echo "Commit / branch    : $SHA on $BRANCH"
 echo "Tags               : ${TAGS[*]}"
 echo "Frontend API URL   : $API_URL (baked into the frontend image)"
+echo "Demo sign-ins      : $DEMO_LOGINS (baked into the frontend image)"
 echo "Upload             : $PUSH"
 
 if ! $SKIP_TESTS; then
@@ -79,7 +81,7 @@ build() {  # build <name> <context> [extra docker build args...]
   docker build "${args[@]}" "$@" "$ctx"
 }
 build vajah-backend backend
-build vajah-frontend frontend --build-arg "NEXT_PUBLIC_API_URL=$API_URL"
+build vajah-frontend frontend --build-arg "NEXT_PUBLIC_API_URL=$API_URL" --build-arg "NEXT_PUBLIC_DEMO_LOGINS=$DEMO_LOGINS"
 
 if $PUSH; then
   step "Push to Docker Hub"

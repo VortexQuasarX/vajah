@@ -9,7 +9,10 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 # NEXT_PUBLIC_* values are inlined into the JS bundle at BUILD time.
 ARG NEXT_PUBLIC_API_URL=http://localhost:8001
+# "false" hides the demo sign-ins and stops pre-filling the sign-in form.
+ARG NEXT_PUBLIC_DEMO_LOGINS=true
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL \
+    NEXT_PUBLIC_DEMO_LOGINS=$NEXT_PUBLIC_DEMO_LOGINS \
     NEXT_TELEMETRY_DISABLED=1
 RUN npm run build
 

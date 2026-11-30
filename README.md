@@ -30,3 +30,8 @@ cd backend; uv run pytest -v
 # Frontend lint + build
 cd frontend; npm run lint; npm run build
 ```
+
+## Documentation
+Details of the security safeguards, case workflow, cause-of-death suggestions, configuration and the CI/CD pipeline are in
+[`docs/`](docs/README.md). The demo accounts above have published passwords: set `SEED_DEMO_DATA=false` for anything
+other than local development.
