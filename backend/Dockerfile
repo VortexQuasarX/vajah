@@ -4,6 +4,7 @@ ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
+    LOCAL_SECRETS_DIR=/data \
     PATH="/app/.venv/bin:$PATH"
 
 WORKDIR /app
@@ -17,7 +18,7 @@ RUN uv sync --frozen --no-dev --no-install-project
 # Application source (secrets/state are excluded by .dockerignore)
 COPY app ./app
 
-# Non-root user. The app writes its DB, audio and generated keys under /app, so the user owns it.
+# Non-root user. It owns /data (mount a volume there to keep the database, audio and generated keys) and /app.
 ARG INSTALL_OPENVA=false
 RUN if [ "$INSTALL_OPENVA" = "true" ]; then \
       apt-get update && apt-get install -y --no-install-recommends r-base-core \

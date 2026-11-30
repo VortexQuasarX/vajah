@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Check, Keyboard, Loader2, Mic, Pause, PhoneCall, PhoneOff, Play, RotateCcw, Send, Volume2 } from "lucide-react";
 import WithdrawConsentButton from "@/components/WithdrawConsentButton";
-import { createCallCase, sendInterviewTurn, startInterview } from "@/lib/api";
+import { createCallCase, getHealthStatus, sendInterviewTurn, startInterview } from "@/lib/api";
 import { InterviewTurnResponse } from "@/lib/types";
 import { useCallAudio } from "@/lib/useCallAudio";
 
@@ -45,6 +45,8 @@ export default function CallPage() {
   const [healthDone, setHealthDone] = useState({ done: 0, total: 0 });
   const [hasMic, setHasMic] = useState(true);
   const [noVoice, setNoVoice] = useState(false);
+  const [speechKeyMissing, setSpeechKeyMissing] = useState(false);
+  const canTranscribe = useRef(true);
   const [typing, setTyping] = useState(false);
   const [typed, setTyped] = useState("");
   const [showTranscript, setShowTranscript] = useState(false);
@@ -65,6 +67,13 @@ export default function CallPage() {
   useEffect(() => {
     const saved = localStorage.getItem("vajah_lang");
     if (saved === "ta-IN" || saved === "tanglish" || saved === "en-IN") setLanguage(saved);
+    void getHealthStatus().then((health) => {
+      if (!health) return; // unknown: say nothing rather than guess
+      const c = health.capabilities;
+      const missing = !(c.elevenlabs_voice || c.sarvam_voice || c.gemini_nlu);
+      setSpeechKeyMissing(missing);
+      canTranscribe.current = !missing || c.whisper_fallback;
+    });
     return () => {
       generation.current += 1;
     };
@@ -188,7 +197,7 @@ export default function CallPage() {
     const mic = await audio.prepare(); // inside the tap, so sound and mic are allowed
     micAvailable.current = mic;
     setHasMic(mic);
-    setTyping(!mic);
+    setTyping(!mic || !canTranscribe.current); // without a speech key, spoken answers cannot be understood
     setInCall(true);
     setActivity("connecting");
     try {
@@ -262,6 +271,12 @@ export default function CallPage() {
           <PhoneCall className="h-10 w-10" />
           <span className="text-sm font-bold">Start call</span>
         </button>
+        {speechKeyMissing && (
+          <p role="status" className="rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-900">
+            <b>Speech key not set.</b> Vajah cannot speak aloud: read the words on screen. Add your own key in the
+            .env file to hear the call.
+          </p>
+        )}
         <p className="text-xs text-slate-500">A quiet place or headphones help. Your browser will ask to use the microphone.</p>
         <div className="flex justify-center gap-5 text-xs text-slate-500">
           <Link href="/" className="underline">Back</Link>
@@ -343,7 +358,7 @@ export default function CallPage() {
 
         {noVoice && activity !== "connecting" && (
           <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-900">
-            Voice is not available right now, so please read the words above.
+            {speechKeyMissing ? "Speech key not set" : "Voice is not available right now"}, so please read the words above.
           </p>
         )}
         {!hasMic && (
