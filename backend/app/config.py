@@ -31,6 +31,12 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
+    # ElevenLabs speech: used first for both directions when a key is set.
+    elevenlabs_api_key: str = ""
+    elevenlabs_tts_model: str = "eleven_flash_v2_5"  # low latency, includes Tamil
+    elevenlabs_voice_id: str = ""  # empty: the first default voice of the account
+    elevenlabs_stt_model: str = "scribe_v3"
+
     sarvam_api_key: str = ""
     sarvam_stt_model: str = "saaras:v3"
     sarvam_tts_model: str = "bulbul:v3"

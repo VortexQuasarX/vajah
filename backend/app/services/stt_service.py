@@ -4,7 +4,7 @@ from typing import Tuple
 import httpx
 
 from app.config import settings
-from app.services import breaker
+from app.services import breaker, elevenlabs_service
 from app.services.gemini_client import make_client
 
 logger = logging.getLogger(__name__)
@@ -41,14 +41,19 @@ async def transcribe_audio(
     language_code: str = "ta-IN",
 ) -> Tuple[str, str]:
     """
-    Transcribe Tamil, Tanglish, or English audio using Sarvam AI STT,
-    falling back to Gemini Audio transcription, then OpenAI Whisper.
+    Transcribe Tamil, Tanglish, or English audio using ElevenLabs Scribe when configured,
+    then Sarvam AI STT, Gemini Audio transcription and OpenAI Whisper.
     Returns (transcript_text, provider_name).
     """
     # Browsers label recordings "audio/webm;codecs=opus"; the speech services only accept the plain type.
     mime_type = (mime_type or "audio/webm").split(";")[0].strip()
     sarvam_lang = "en-IN" if language_code == "en-IN" else "ta-IN"
     whisper_lang = "en" if language_code == "en-IN" else "ta"
+
+    heard = await elevenlabs_service.speech_to_text(audio_bytes, filename, mime_type, language_code)
+    if heard is not None:
+        # An empty result means no speech: asking other services would only add delay.
+        return (heard, "elevenlabs") if heard else ("", "none")
 
     if settings.sarvam_api_key and not settings.sarvam_api_key.startswith("your_") and not breaker.is_blocked("sarvam_stt"):
         try:

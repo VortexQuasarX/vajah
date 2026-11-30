@@ -3,8 +3,9 @@ import re
 from typing import Literal
 
 from app.config import settings
+from app.services import elevenlabs_service
 
-CONSENT_VERSION = "2026-11-v1"
+CONSENT_VERSION = "2026-11-v2"
 
 Decision = Literal["given", "declined", "unclear"]
 
@@ -73,13 +74,17 @@ def _lang(lang: str) -> str:
 
 
 def consent_script(lang: str) -> str:
-    """The exact wording shown/spoken when asking for consent (OpenAI is named only when it is configured)."""
+    """The exact wording shown/spoken when asking for consent (ElevenLabs and OpenAI are named only when configured)."""
     lang = _lang(lang)
-    with_openai = bool(settings.openai_api_key)  # OpenAI is named only when it is actually configured
+    names = ["Sarvam AI", "Google"]
+    if elevenlabs_service.is_configured():
+        names.insert(0, "ElevenLabs")
+    if settings.openai_api_key:
+        names.append("OpenAI")
     if lang == "en-IN":
-        procs = "Sarvam AI, Google and OpenAI" if with_openai else "Sarvam AI and Google"
+        procs = ", ".join(names[:-1]) + " and " + names[-1]
     else:
-        procs = "Sarvam AI, Google, OpenAI" if with_openai else "Sarvam AI, Google"
+        procs = ", ".join(names)
     return _SCRIPTS[lang].format(procs=procs)
 
 

@@ -5,7 +5,7 @@ from typing import Optional
 import httpx
 
 from app.config import settings
-from app.services import breaker
+from app.services import breaker, elevenlabs_service
 
 logger = logging.getLogger(__name__)
 
@@ -89,8 +89,8 @@ async def _gemini_tts(text: str) -> Optional[str]:
 
 async def synthesize_speech_b64(text: str, language_code: str = "ta-IN") -> Optional[str]:
     """
-    Spoken audio (base64 WAV) from Sarvam, or from Gemini when Sarvam cannot serve us.
-    Returns None if neither works; the app then shows the words on screen.
+    Spoken audio (base64 WAV) from ElevenLabs, else Sarvam, else Gemini.
+    Returns None if none of them works; the app then shows the words on screen.
     """
     if not text.strip():
         return None
@@ -98,7 +98,11 @@ async def synthesize_speech_b64(text: str, language_code: str = "ta-IN") -> Opti
     if key in _cache:
         _cache.move_to_end(key)
         return _cache[key]
-    audio = await _sarvam_tts(text, language_code) or await _gemini_tts(text)
+    audio = (
+        await elevenlabs_service.text_to_speech(text[:MAX_TTS_CHARS], language_code)
+        or await _sarvam_tts(text, language_code)
+        or await _gemini_tts(text)
+    )
     if audio:
         _cache[key] = audio
         while len(_cache) > _CACHE_SIZE:

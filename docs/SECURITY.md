@@ -96,9 +96,10 @@ Before: any reply, even "okay" or crying, switched consent on, and nothing recor
 
 - Every case starts with `consent_status = pending`. The `consent_given` field in the create-case request is ignored.
 - The interview opens with a spoken/written request in the family's language (Tamil, Tanglish or English) stating who
-  Vajah is, why it asks, that the voice and words are processed by **Sarvam AI and Google** (OpenAI is named only when an
-  OpenAI key is configured), that they can stop and have the audio deleted, and asking them to say yes or no.
-  Code: `backend/app/services/consent_service.py` (version `2026-11-v1`).
+  Vajah is, why it asks, that the voice and words are processed by **Sarvam AI and Google** (ElevenLabs and OpenAI are
+  also named when their keys are configured), that they can stop and have the audio deleted, and asking them to say yes
+  or no.
+  Code: `backend/app/services/consent_service.py` (version `2026-11-v2`).
 - The reply is read conservatively. A clear yes counts (`yes`, `okay`, `sure`, `aam`, `சரி`, `ஆம்` …). A refusal wins
   (`no`, `stop`, `illa`, `இல்லை` …). Anything else, including "I don't know", "not sure", crying or noise, is *unclear*
   and Vajah asks again. The consent answer is never treated as a medical answer.
