@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback, useRef } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { useParams } from "next/navigation";
 import {
   CheckCircle2,
@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import TopNav from "@/components/TopNav";
 import MicButton from "@/components/MicButton";
-import { getCase, transcribeAudioFile } from "@/lib/api";
+import { assessClaims, getCase, transcribeAudioFile, updateClaim } from "@/lib/api";
 import { CaseItem } from "@/lib/types";
 
 // Official Government Portal Links
@@ -149,6 +149,8 @@ export default function ClaimsPage() {
   const [speaking, setSpeaking] = useState(false);
   const [autoSpeak, setAutoSpeak] = useState(true);
   const [audioTranscribing, setAudioTranscribing] = useState(false);
+  const [submittingClaims, setSubmittingClaims] = useState(false);
+  const [submitNotice, setSubmitNotice] = useState("");
   const [messages, setMessages] = useState<
     Array<{ speaker: "vajah" | "family"; text: string; provider?: string }>
   >([]);
@@ -251,7 +253,7 @@ export default function ClaimsPage() {
     return () => {
       stopVoice();
     };
-  }, [currentQIndex, interviewCompleted, autoSpeak, speakText, stopVoice]);
+  }, [currentQ, interviewCompleted, autoSpeak, speakText, stopVoice]);
 
   // Process a spoken or typed answer for the current question
   const submitAnswer = (userText: string, provider = "voice") => {
@@ -274,7 +276,7 @@ export default function ClaimsPage() {
       lower.includes("not") ||
       lower.includes("naahi") ||
       lower.includes("none");
-    const parsedBool = isYes ? true : isNo ? false : true;
+    const parsedBool = isNo ? false : isYes ? true : true;
 
     const currentQ = BENEFIT_QUESTIONS[currentQIndex];
 
@@ -425,7 +427,7 @@ export default function ClaimsPage() {
     {
       code: "NFBS",
       name: "National Family Benefit Scheme (NFBS)",
-      payout: "₹20,00,000",
+      payout: "₹20,000",
       amountFormatted: "₹20,000",
       eligible: nfbsCritEligible,
       ineligReason: nfbsIneligReason,
@@ -667,7 +669,6 @@ export default function ClaimsPage() {
             {schemes.map((sch) => {
               const isEligible = sch.eligible;
               const hasMissingDocs = isEligible && sch.missingDocs.length > 0;
-              const isFullyAccessible = isEligible && sch.missingDocs.length === 0;
 
               return (
                 <div
@@ -820,14 +821,53 @@ export default function ClaimsPage() {
               ))}
             </div>
 
-            <div className="pt-2 text-center">
+            <div className="pt-2 space-y-2 text-center">
               <button
                 type="button"
-                onClick={() => alert("All verified welfare applications submitted to Block Development Office / District Welfare Center.")}
-                className="w-full rounded-xl bg-emerald-700 py-3 text-xs font-bold text-white hover:bg-emerald-800 shadow-xs transition"
+                disabled={submittingClaims}
+                onClick={async () => {
+                  setSubmittingClaims(true);
+                  setSubmitNotice("");
+                  try {
+                    const saved = await assessClaims(caseId, {
+                      is_main_earner: Boolean(isBreadwinner),
+                      has_bpl_card: Boolean(isBpl),
+                      has_pmjjby: Boolean(hasPmjjbyDebit),
+                      has_pmsby: Boolean(hasPmsbyDebit),
+                      has_widow: Boolean(hasSurvivingWidow),
+                    });
+                    const eligibleRows = saved.filter(
+                      (c) => c.eligibility_status === "likely_eligible"
+                    );
+                    await Promise.all(
+                      eligibleRows.map((c) =>
+                        updateClaim(c.id, { claim_status: "submitted" })
+                      )
+                    );
+                    setSubmitNotice(
+                      `Saved ${saved.length} scheme evaluations (${eligibleRows.length} marked submitted).`
+                    );
+                  } catch (err) {
+                    setSubmitNotice(
+                      err instanceof Error
+                        ? `Could not save to server: ${err.message}`
+                        : "Could not save claims."
+                    );
+                  } finally {
+                    setSubmittingClaims(false);
+                  }
+                }}
+                className="w-full rounded-xl bg-emerald-700 py-3 text-xs font-bold text-white hover:bg-emerald-800 shadow-xs transition disabled:opacity-50"
               >
-                Submit Verified Applications to Local Center / Doctor
+                {submittingClaims
+                  ? "Saving Verified Applications…"
+                  : "Save & Submit Verified Applications to Local Center / Doctor"}
               </button>
+              {submitNotice && (
+                <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900">
+                  {submitNotice}
+                </p>
+              )}
             </div>
           </div>
         )}
