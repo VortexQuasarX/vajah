@@ -272,7 +272,12 @@ export default function LiveInterviewPage() {
               >
                 Resume Interview
               </button>
-              <WithdrawConsentButton caseId={caseId} onWithdrawn={handleWithdrawn} />
+              <WithdrawConsentButton
+                caseId={caseId}
+                canErase={!completed}
+                onWithdrawn={handleWithdrawn}
+                onErased={handleWithdrawn}
+              />
             </div>
           </div>
         )}

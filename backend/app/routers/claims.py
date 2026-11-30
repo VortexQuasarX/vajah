@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.access import ensure_consent_active, get_accessible_case
 from app.auth import get_current_user
+from app.config import settings
 from app.crypto import save_encrypted_audio
 from app.database import get_db
 from app.models import BenefitClaim, Case, User
@@ -12,6 +13,7 @@ from app.schemas import BenefitClaimOut, BenefitsAssessRequest, ClaimUpdateReque
 from app.services.benefits_service import evaluate_benefits
 from app.services.gemini_service import extract_benefits_from_voice
 from app.services.stt_service import transcribe_audio
+from app.services.tts_service import synthesize_speech_b64
 
 router = APIRouter(prefix="/api/claims", tags=["claims"])
 
@@ -150,6 +152,8 @@ async def transcribe_claims_audio(
     raw_bytes = await audio_file.read()
     if not raw_bytes:
         return {"transcript": "", "provider": "none"}
+    if len(raw_bytes) > settings.max_audio_bytes:
+        raise HTTPException(status_code=413, detail="Audio upload exceeds maximum allowed size (10 MB)")
     transcript, provider = await transcribe_audio(
         raw_bytes,
         filename=audio_file.filename or "audio.webm",
@@ -157,6 +161,16 @@ async def transcribe_claims_audio(
         language_code=language_code,
     )
     return {"transcript": transcript, "provider": provider}
+
+
+@router.post("/speak", response_model=dict)
+async def speak_claims_prompt(
+    text: str = Form(...),
+    language_code: str = Form(default="ta-IN"),
+    current_user: User = Depends(get_current_user),
+):
+    audio_b64 = await synthesize_speech_b64(text[:480], language_code=language_code)
+    return {"audio_b64": audio_b64, "mime_type": "audio/wav"}
 
 
 @router.patch("/{claim_id}", response_model=BenefitClaimOut)

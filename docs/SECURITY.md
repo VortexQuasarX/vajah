@@ -155,8 +155,7 @@ Tests: `tests/test_answer_lock.py`.
 - **Scripts running inside the page.** Keeping the token in memory and the key non-extractable stops them from taking
   credentials away, but code running in the page while a user is signed in can still make requests and ask the browser to
   decrypt. Keep dependencies and any added scripts under control.
-- **Transcripts and answers are not encrypted at rest** in the database, and withdrawal deletes audio only, not
-  transcripts or answers. There is no data-erasure option yet.
+- **Transcripts and answers are not encrypted at rest** in the database. Withdrawing consent stops processing and deletes audio; for **unsigned** cases, the owner can also erase the full case record (`DELETE /api/cases/{id}`). Signed death records remain locked and cannot be erased.
 - **The consent wording has not been legally reviewed**, and nothing proves *who* answered yes.
 - **Login lockout is per server process** (in memory).
 - **Detecting changes is not preventing them:** the answer fingerprint shows that something changed, not when or by whom,

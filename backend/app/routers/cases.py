@@ -8,7 +8,7 @@ from app.access import ensure_answers_editable, ensure_consent_active, get_acces
 from app.auth import get_current_user
 from app.crypto import purge_case_audio, save_encrypted_audio
 from app.database import get_db
-from app.models import BenefitClaim, Case, CauseAssessment, CauseSignature, User, WhoAnswer
+from app.models import BenefitClaim, Case, CaseInvite, CauseAssessment, CauseSignature, User, WhoAnswer
 from app.schemas import (
     CaseCreateRequest,
     CaseOut,
@@ -214,6 +214,25 @@ def delete_case_audio(case_id: str, db: Session = Depends(get_db), current_user:
         t.audio_enc_path = None
     db.commit()
     return {"case_id": case_id, "deleted_files": deleted}
+
+
+@router.delete("/{case_id}")
+def erase_case_data(case_id: str, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    """Full data erasure for an unsigned case owned by the requester."""
+    case = get_accessible_case(db, case_id, current_user, allow_doctor=False)
+    if case.status == "signed":
+        raise HTTPException(
+            status_code=409,
+            detail="Signed death records are legally locked and cannot be erased.",
+        )
+    for w in case.who_answers:
+        w.evidence_turn_id = None
+    db.flush()
+    db.query(CaseInvite).filter(CaseInvite.case_id == case.id).delete()
+    deleted_files = purge_case_audio(case.id)
+    db.delete(case)
+    db.commit()
+    return {"case_id": case_id, "erased": True, "deleted_files": deleted_files}
 
 
 async def _build_readback_summary(case: Case) -> str:

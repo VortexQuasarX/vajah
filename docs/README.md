@@ -44,20 +44,17 @@ of the same diagrams. If you change a diagram, re-export it (File → Export as 
 ## Checking everything
 
 ```bash
-cd backend && uv run pytest -q                       # 149 tests in 14 test files
-cd frontend && npm run lint && npm run build && npx tsc --noEmit
+cd backend && uv run pytest -q                       # 151 tests across 14 test files
+cd frontend && npm run lint && npm test && npm run build && npx tsc --noEmit
 scripts/release.sh                                   # all of the above, then builds both Docker images (no upload)
 ```
 
-The backend tests cover the rules above. The frontend has no unit-test framework; the browser behaviour (sign-in, silent
-token refresh, consent flow, offline queue, doctor screens) was checked by hand with scripted headless-browser runs
-that are **not** included in the repository.
+The backend tests cover the rules above, and Vitest covers the frontend benefits eligibility and voice-reply logic (`frontend/src/lib/__tests__/benefitsLogic.test.ts`). Full browser UI journeys (sign-in, silent token refresh, consent flow, offline queue, doctor screens) remain verified via manual runs rather than a headless Playwright suite in the repository.
 
 ## Known limitations (also listed on each page)
 
-- Cause suggestions are screening aids from 18 questions, not validated, and the InterVA5 (R) path has never run here.
+- Cause suggestions are screening aids from 18 questions, not validated, and the InterVA5 (R) path has not run against an R runtime here (R is not installed in this environment).
 - Doctors are not verified against a medical registry; the invitation code only controls who can sign up.
-- Withdrawing consent deletes audio but not transcripts or answers; there is no data-erasure option yet.
+- Withdrawing consent deletes audio only; unsigned cases can now be erased completely via `DELETE /api/cases/{id}` (signed death records remain legally locked).
 - Family accounts and health workers cannot share a case.
 - The login lockout and active-doctor tracking live in one server process / one SQLite database (single replica).
-- The GitHub workflows have not run on GitHub yet; the first run may need small fixes.

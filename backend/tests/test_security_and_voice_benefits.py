@@ -90,3 +90,40 @@ def test_multi_symptom_single_breath_and_health_capabilities():
         assert "Id10147" in answered
         assert "Id10154" in answered
         assert "Id10159" in answered
+
+
+def test_full_case_erasure_and_claims_speech_and_size_guard():
+    with TestClient(app) as client:
+        login_res = client.post("/api/auth/login", json={"username": "asha_rohtak", "password": "asha123"})
+        headers = {"Authorization": f"Bearer {login_res.json()['access_token']}"}
+
+        # Speak endpoint returns gracefully even without Sarvam API key
+        speak_res = client.post(
+            "/api/claims/speak",
+            headers=headers,
+            data={"text": "Was the deceased the main earner?", "language_code": "en-IN"},
+        )
+        assert speak_res.status_code == 200
+        assert "audio_b64" in speak_res.json()
+
+        # Transcribe endpoint enforces 10 MB upload cap
+        oversized = b"a" * (10 * 1024 * 1024 + 5)
+        too_big = client.post(
+            "/api/claims/transcribe",
+            headers=headers,
+            files={"audio_file": ("big.webm", oversized, "audio/webm")},
+        )
+        assert too_big.status_code == 413
+
+        # Full erasure of unsigned case owned by requester
+        c = client.post(
+            "/api/cases",
+            headers=headers,
+            json={"entry_mode": "asha", "language_code": "ta-IN", "age_years": 40, "sex": "male"},
+        ).json()
+        cid = c["id"]
+        client.post(f"/api/interview/{cid}/start", headers=headers)
+        del_res = client.delete(f"/api/cases/{cid}", headers=headers)
+        assert del_res.status_code == 200
+        assert del_res.json()["erased"] is True
+        assert client.get(f"/api/cases/{cid}", headers=headers).status_code == 404

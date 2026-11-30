@@ -389,3 +389,22 @@ export function getCauseHistory(caseId: string): Promise<CauseSignature[]> {
 export function withdrawConsent(caseId: string): Promise<CaseItem> {
   return apiFetch<CaseItem>(`/api/cases/${caseId}/consent/withdraw`, { method: "POST" });
 }
+
+export function eraseCase(caseId: string): Promise<{ case_id: string; erased: boolean; deleted_files: number }> {
+  return apiFetch<{ case_id: string; erased: boolean; deleted_files: number }>(`/api/cases/${caseId}`, {
+    method: "DELETE",
+  });
+}
+
+export function speakClaimsPrompt(
+  text: string,
+  languageCode = "ta-IN"
+): Promise<{ audio_b64?: string | null; mime_type: string }> {
+  const form = new FormData();
+  form.append("text", text);
+  form.append("language_code", languageCode);
+  return apiFetch<{ audio_b64?: string | null; mime_type: string }>("/api/claims/speak", {
+    method: "POST",
+    body: form,
+  });
+}
