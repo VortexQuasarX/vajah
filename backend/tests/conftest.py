@@ -1,12 +1,18 @@
 import os
-from pathlib import Path
 import tempfile
+from pathlib import Path
 
-# Tests must never use real keys from a developer's .env (cost, speed, and test data leaving the machine).
-# Environment variables take priority over the .env file, so blank them before the app is imported.
-for _name in ("SARVAM_API_KEY", "GEMINI_API_KEY", "OPENAI_API_KEY"):
+# Tests must never use real keys or services from a developer's .env (cost, speed, and test data leaving the machine).
+# Environment variables take priority over the .env file, so override them before the app is imported.
+for _name in ("SARVAM_API_KEY", "GEMINI_API_KEY", "OPENAI_API_KEY", "REDIS_URL", "NOTIFY_WEBHOOK_URL", "SMTP_HOST"):
     os.environ[_name] = ""
-for _name, _value in {"SEED_DEMO_DATA": "true", "PRIVILEGED_SIGNUP_CODE": "", "COOKIE_SECURE": "false"}.items():
+for _name, _value in {
+    "SEED_DEMO_DATA": "true",
+    "PRIVILEGED_SIGNUP_CODE": "",
+    "COOKIE_SECURE": "false",
+    "AUDIO_STORAGE_BACKEND": "local",
+    "API_RATE_LIMIT_PER_MINUTE": "0",
+}.items():
     os.environ[_name] = _value
 
 import pytest

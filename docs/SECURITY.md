@@ -108,7 +108,7 @@ Before: any reply, even "okay" or crying, switched consent on, and nothing recor
   stops and all recorded audio is deleted. An already-signed case keeps its signed status.
 - After a decline or a withdrawal the server refuses (`409`) to start or continue the interview, generate or confirm a
   read-back, change the status, compute/sign/amend the cause card, or assess benefit claims.
-- The text-to-speech limit note: each consent script is kept under 470 characters so it stays short to listen to (tested).
+- Each consent script is kept under 470 characters so it stays short to listen to (tested).
 - Tests: `tests/test_consent.py`.
 
 ## 5. Data stored on the server

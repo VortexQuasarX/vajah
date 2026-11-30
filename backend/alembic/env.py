@@ -11,6 +11,7 @@ import app.models  # noqa: F401  # register all ORM models on Base.metadata
 
 config = context.config
 if config.config_file_name is not None:
+    # keep the application's own loggers working when migrations run inside the same process (e.g. tests)
     fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 target_metadata = Base.metadata
