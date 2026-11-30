@@ -1,5 +1,7 @@
 from pathlib import Path
+import logging
 import secrets
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
@@ -31,11 +33,16 @@ class Settings(BaseSettings):
 
     sarvam_api_key: str = ""
     sarvam_stt_model: str = "saaras:v3"
-    sarvam_tts_model: str = "bulbul:v2"
-    sarvam_tts_speaker: str = "anushka"
+    sarvam_tts_model: str = "bulbul:v3"
+    sarvam_tts_speaker: str = "kavitha"  # must be a speaker of the chosen model
 
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.5-flash-lite"
+    # Speech through Gemini: used whenever Sarvam is unavailable (no key, no credits, error).
+    gemini_tts_model: str = "gemini-3.8-flash-lite-tts"
+    gemini_tts_voice: str = "Kore"
+    gemini_stt_model: str = "gemini-3.5-flash-lite"  # fast: a live conversation cannot wait
+    gemini_stt_backup_model: str = "gemini-3.5-flash"  # tried once if the first one errors or times out
 
     openai_api_key: str = ""
 
@@ -70,6 +77,22 @@ class Settings(BaseSettings):
     max_audio_bytes: int = 10 * 1024 * 1024  # 10 MB cap
 
     encrypted_audio_dir: Path = BACKEND_DIR / "encrypted_audio"
+
+    @model_validator(mode="after")
+    def _replace_retired_models(self):
+        """Old .env files name models the providers now reject, which would silently disable AI and speech."""
+        log = logging.getLogger(__name__)
+        if self.gemini_model == "gemini-2.5-flash":
+            log.warning("GEMINI_MODEL=gemini-2.5-flash is no longer available; using gemini-3.5-flash-lite")
+            self.gemini_model = "gemini-3.5-flash-lite"
+        if self.sarvam_tts_model == "bulbul:v2":
+            log.warning("SARVAM_TTS_MODEL=bulbul:v2 has been retired; using bulbul:v3")
+            self.sarvam_tts_model = "bulbul:v3"
+        if self.sarvam_tts_model == "bulbul:v3" and self.sarvam_tts_speaker in {
+            "anushka", "manisha", "vidya", "arya", "abhilash", "karun", "hitesh"  # bulbul:v2-only voices
+        }:
+            self.sarvam_tts_speaker = "kavitha"
+        return self
 
 
 settings = Settings()

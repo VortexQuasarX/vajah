@@ -18,6 +18,7 @@ GitHub repo, Settings, Secrets and variables, Actions:
 1. Secret `DOCKERHUB_USERNAME`: your Docker Hub username.
 2. Secret `DOCKERHUB_TOKEN`: a Docker Hub **access token** with **Read & Write** scope (Docker Hub, Account settings, Personal access tokens). Do not use your password.
 3. Optional repository **variable** (not secret) `NEXT_PUBLIC_API_URL`: the public URL of the backend as seen from the user's browser, e.g. `https://api.example.com`. Default if unset: `http://localhost:8001`.
+4. Optional repository **variable** `NEXT_PUBLIC_DEMO_LOGINS`: set to `false` so the published frontend image hides the demo sign-ins. Default if unset: `true` (they are shown).
 
 Recommended: Settings, Branches, add a protection rule for `main` requiring the checks "Backend tests" and "Frontend checks" and a PR before merging. Note that the repo remote `origin` is `the-seshasai/vajah`; the workflows run in whichever repo they are pushed to, and the secrets must be set there.
 
@@ -73,6 +74,8 @@ Backend settings (authoritative list: `backend/app/config.py`): `JWT_SECRET` (32
 ## Frontend API URL is baked in at build time
 
 `NEXT_PUBLIC_API_URL` is inlined into the JavaScript bundle by `next build`. Changing it at `docker run` has no effect; rebuild (change the repo variable and re-run the workflow, or `docker build --build-arg NEXT_PUBLIC_API_URL=...`). One published frontend image serves one backend URL.
+
+`NEXT_PUBLIC_DEMO_LOGINS` works the same way: set it as a build argument (`false` hides the demo sign-ins). Docker Compose reads both values from your shell or the root `.env`. `scripts/release.sh` reads them from your shell only, for example `NEXT_PUBLIC_DEMO_LOGINS=false scripts/release.sh --push`.
 
 ## Limitations
 

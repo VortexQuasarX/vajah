@@ -6,6 +6,7 @@ from google import genai
 from google.genai import types
 
 from app.config import settings
+from app.services.gemini_client import make_client
 from app.schemas import BenefitsVoiceExtraction, ExtractedWhoItem, NluExtractionResult
 from app.services.dialogue_manager import get_question_prompt
 
@@ -15,7 +16,7 @@ logger = logging.getLogger(__name__)
 def _get_client() -> Optional[genai.Client]:
     if not settings.gemini_api_key or settings.gemini_api_key.startswith("your_"):
         return None
-    return genai.Client(api_key=settings.gemini_api_key)
+    return make_client()
 
 
 def _extract_spoken_duration(text: str) -> Optional[str]:

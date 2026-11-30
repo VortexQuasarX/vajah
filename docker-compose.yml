@@ -16,7 +16,7 @@ services:
       - COOKIE_SECURE=${COOKIE_SECURE:-false}
       - PRIVILEGED_SIGNUP_CODE=${PRIVILEGED_SIGNUP_CODE:-}
       - SEED_DEMO_DATA=${SEED_DEMO_DATA:-true}
-      - CORS_ORIGINS=http://localhost:3000,http://127.0.0.1:3000
+      - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
       - JWT_SECRET=${JWT_SECRET:-}
     volumes:
       - backend_data:/data
@@ -27,12 +27,12 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
       args:
-        - NEXT_PUBLIC_API_URL=http://localhost:8001
+        # Built into the JavaScript bundle: rebuild the image after changing either value.
+        - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-http://localhost:8001}
+        - NEXT_PUBLIC_DEMO_LOGINS=${NEXT_PUBLIC_DEMO_LOGINS:-true}
     container_name: vajah-frontend
     ports:
       - "3000:3000"
-    environment:
-      - NEXT_PUBLIC_API_URL=http://localhost:8001
     depends_on:
       - backend
     restart: unless-stopped

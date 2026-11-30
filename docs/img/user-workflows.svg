@@ -1,0 +1,112 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1700" height="1410" viewBox="0 0 1700 1410" font-family="Helvetica, Arial, sans-serif">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#444"/></marker></defs>
+<rect width="1700" height="1410" fill="#FFFFFF"/>
+<text x="30" y="34" font-size="22" font-weight="bold" fill="#111">Vajah: user workflows (from first sign-in to a signed cause of death)</text>
+<rect x="40" y="60" width="520" height="1310" rx="12" fill="#F7F7F7" stroke="#8C8C8C" stroke-width="1.5" stroke-dasharray="7 5"/>
+<text x="56.0" y="86.0" font-size="14" font-weight="bold" fill="#333" text-anchor="start">Family member or health worker (ASHA)</text>
+<rect x="580" y="60" width="520" height="1310" rx="12" fill="#F7F7F7" stroke="#8C8C8C" stroke-width="1.5" stroke-dasharray="7 5"/>
+<text x="596.0" y="86.0" font-size="14" font-weight="bold" fill="#333" text-anchor="start">Vajah (app, server and AI)</text>
+<rect x="1120" y="60" width="520" height="1310" rx="12" fill="#F7F7F7" stroke="#8C8C8C" stroke-width="1.5" stroke-dasharray="7 5"/>
+<text x="1136.0" y="86.0" font-size="14" font-weight="bold" fill="#333" text-anchor="start">Doctor</text>
+<rect x="80" y="110" width="440" height="86" rx="10" fill="#DAE8FC" stroke="#6C8EBF" stroke-width="2"/>
+<text x="300.0" y="141.0" font-size="13" font-weight="bold" fill="#111" text-anchor="middle">Sign up or sign in</text>
+<text x="300.0" y="161.0" font-size="11" font-weight="normal" fill="#333" text-anchor="middle">Anyone can sign up as a family member. Health workers and doctors need</text><text x="300.0" y="175.0" font-size="11" font-weight="normal" fill="#333" text-anchor="middle">an invitation code.</text>
+<rect x="620" y="110" width="440" height="86" rx="10" fill="#FFE6CC" stroke="#D79B00" stroke-width="2"/>
+<text x="840.0" y="141.0" font-size="13" font-weight="bold" fill="#111" text-anchor="middle">Account checks</text>
+<text x="840.0" y="161.0" font-size="11" font-weight="normal" fill="#333" text-anchor="middle">Password rules, lock after 5 wrong tries, then a 15-minute token plus a</text><text x="840.0" y="175.0" font-size="11" font-weight="normal" fill="#333" text-anchor="middle">refresh cookie.</text>
+<rect x="80" y="235" width="440" height="86" rx="10" fill="#DAE8FC" stroke="#6C8EBF" stroke-width="2"/>
+<text x="300.0" y="273.0" font-size="13" font-weight="bold" fill="#111" text-anchor="middle">Create a case</text>
+<text x="300.0" y="293.0" font-size="11" font-weight="normal" fill="#333" text-anchor="middle">Age, sex, language, relation to the person who died.</text>
+<rect x="620" y="235" width="440" height="86" rx="10" fill="#FFE6CC" stroke="#D79B00" stroke-width="2"/>
+<text x="840.0" y="273.0" font-size="13" font-weight="bold" fill="#111" text-anchor="middle">Case created</text>
+<text x="840.0" y="293.0" font-size="11" font-weight="normal" fill="#333" text-anchor="middle">Consent starts as &#x27;pending&#x27;. Nothing about the person is asked yet.</text>
+<rect x="620" y="360" width="440" height="86" rx="10" fill="#FFE6CC" stroke="#D79B00" stroke-width="2"/>
+<text x="840.0" y="391.0" font-size="13" font-weight="bold" fill="#111" text-anchor="middle">Asks for consent</text>
+<text x="840.0" y="411.0" font-size="11" font-weight="normal" fill="#333" text-anchor="middle">In the family&#x27;s language: who processes the voice, they may stop any</text><text x="840.0" y="425.0" font-size="11" font-weight="normal" fill="#333" text-anchor="middle">time, and the audio can be deleted.</text>
+<rect x="80" y="485" width="440" height="86" rx="10" fill="#DAE8FC" stroke="#6C8EBF" stroke-width="2"/>
+<text x="300.0" y="523.0" font-size="13" font-weight="bold" fill="#111" text-anchor="middle">Family answers yes or no</text>
+<text x="300.0" y="543.0" font-size="11" font-weight="normal" fill="#333" text-anchor="middle">By voice or by typing.</text>
+<polygon points="840.0,479 970,529.0 840.0,579 710,529.0" fill="#FFF2CC" stroke="#D6B656" stroke-width="2"/>
+<text x="840.0" y="533.0" font-size="13" font-weight="bold" fill="#111" text-anchor="middle">Clear yes?</text>
+<rect x="1160" y="485" width="440" height="86" rx="10" fill="#F8CECC" stroke="#B85450" stroke-width="2"/>
+<text x="1380.0" y="523.0" font-size="13" font-weight="bold" fill="#111" text-anchor="middle">If the answer is no</text>
+<text x="1380.0" y="543.0" font-size="11" font-weight="normal" fill="#333" text-anchor="middle">The case is closed, any audio is deleted, and nothing is recorded.</text>
+<rect x="620" y="610" width="440" height="86" rx="10" fill="#FFE6CC" stroke="#D79B00" stroke-width="2"/>
+<text x="840.0" y="641.0" font-size="13" font-weight="bold" fill="#111" text-anchor="middle">Interview</text>
+<text x="840.0" y="661.0" font-size="11" font-weight="normal" fill="#333" text-anchor="middle">18 screening questions with skip logic. AI turns the words into</text><text x="840.0" y="675.0" font-size="11" font-weight="normal" fill="#333" text-anchor="middle">answers. Pauses gently on silence or distress.</text>
+<rect x="80" y="610" width="440" height="86" rx="10" fill="#DAE8FC" stroke="#6C8EBF" stroke-width="2"/>
+<text x="300.0" y="641.0" font-size="13" font-weight="bold" fill="#111" text-anchor="middle">Answers by voice or typing</text>
+<text x="300.0" y="661.0" font-size="11" font-weight="normal" fill="#333" text-anchor="middle">Replies saved while offline are encrypted and sent when the connection</text><text x="300.0" y="675.0" font-size="11" font-weight="normal" fill="#333" text-anchor="middle">returns.</text>
+<rect x="620" y="735" width="440" height="86" rx="10" fill="#FFE6CC" stroke="#D79B00" stroke-width="2"/>
+<text x="840.0" y="773.0" font-size="13" font-weight="bold" fill="#111" text-anchor="middle">Read-back</text>
+<text x="840.0" y="793.0" font-size="11" font-weight="normal" fill="#333" text-anchor="middle">A plain-language summary is spoken and shown.</text>
+<rect x="80" y="735" width="440" height="86" rx="10" fill="#DAE8FC" stroke="#6C8EBF" stroke-width="2"/>
+<text x="300.0" y="773.0" font-size="13" font-weight="bold" fill="#111" text-anchor="middle">Confirms or corrects</text>
+<text x="300.0" y="793.0" font-size="11" font-weight="normal" fill="#333" text-anchor="middle">Corrections reopen the read-back until it is confirmed.</text>
+<rect x="80" y="860" width="440" height="86" rx="10" fill="#DAE8FC" stroke="#6C8EBF" stroke-width="2"/>
+<text x="300.0" y="898.0" font-size="13" font-weight="bold" fill="#111" text-anchor="middle">Invites a doctor</text>
+<text x="300.0" y="918.0" font-size="11" font-weight="normal" fill="#333" text-anchor="middle">Pick from a ranked list, or choose &#x27;assign one for me&#x27;.</text>
+<rect x="620" y="860" width="440" height="86" rx="10" fill="#FFE6CC" stroke="#D79B00" stroke-width="2"/>
+<text x="840.0" y="891.0" font-size="13" font-weight="bold" fill="#111" text-anchor="middle">Invitation sent</text>
+<text x="840.0" y="911.0" font-size="11" font-weight="normal" fill="#333" text-anchor="middle">12 hours to reply. If it is declined or ignored, it passes to the next</text><text x="840.0" y="925.0" font-size="11" font-weight="normal" fill="#333" text-anchor="middle">best doctor.</text>
+<rect x="1160" y="860" width="440" height="86" rx="10" fill="#E1D5E7" stroke="#9673A6" stroke-width="2"/>
+<text x="1380.0" y="898.0" font-size="13" font-weight="bold" fill="#111" text-anchor="middle">Accepts the invitation</text>
+<text x="1380.0" y="918.0" font-size="11" font-weight="normal" fill="#333" text-anchor="middle">Sees only age and sex until accepting. Then only this case is visible.</text>
+<rect x="620" y="985" width="440" height="86" rx="10" fill="#FFE6CC" stroke="#D79B00" stroke-width="2"/>
+<text x="840.0" y="1016.0" font-size="13" font-weight="bold" fill="#111" text-anchor="middle">Cause card prepared</text>
+<text x="840.0" y="1036.0" font-size="11" font-weight="normal" fill="#333" text-anchor="middle">How much information there is, screening-rule suggestions, AI</text><text x="840.0" y="1050.0" font-size="11" font-weight="normal" fill="#333" text-anchor="middle">suggestions, and whether they agree.</text>
+<rect x="1160" y="985" width="440" height="86" rx="10" fill="#E1D5E7" stroke="#9673A6" stroke-width="2"/>
+<text x="1380.0" y="1016.0" font-size="13" font-weight="bold" fill="#111" text-anchor="middle">Reviews the suggestions</text>
+<text x="1380.0" y="1036.0" font-size="11" font-weight="normal" fill="#333" text-anchor="middle">With the family&#x27;s own words as evidence. Suggestions are decision</text><text x="1380.0" y="1050.0" font-size="11" font-weight="normal" fill="#333" text-anchor="middle">support only.</text>
+<rect x="1160" y="1110" width="440" height="86" rx="10" fill="#E1D5E7" stroke="#9673A6" stroke-width="2"/>
+<text x="1380.0" y="1141.0" font-size="13" font-weight="bold" fill="#111" text-anchor="middle">Signs the cause of death</text>
+<text x="1380.0" y="1161.0" font-size="11" font-weight="normal" fill="#333" text-anchor="middle">Only when the case is ready for review and the family has confirmed the</text><text x="1380.0" y="1175.0" font-size="11" font-weight="normal" fill="#333" text-anchor="middle">read-back.</text>
+<rect x="620" y="1110" width="440" height="86" rx="10" fill="#FFE6CC" stroke="#D79B00" stroke-width="2"/>
+<text x="840.0" y="1148.0" font-size="13" font-weight="bold" fill="#111" text-anchor="middle">Signed and locked</text>
+<text x="840.0" y="1168.0" font-size="11" font-weight="normal" fill="#333" text-anchor="middle">Answers and status are frozen. A fingerprint of the answers is saved.</text>
+<rect x="80" y="1110" width="440" height="86" rx="10" fill="#DAE8FC" stroke="#6C8EBF" stroke-width="2"/>
+<text x="300.0" y="1141.0" font-size="13" font-weight="bold" fill="#111" text-anchor="middle">Benefits (any time)</text>
+<text x="300.0" y="1161.0" font-size="11" font-weight="normal" fill="#333" text-anchor="middle">A few spoken questions, then eligibility for NFBS, PMJJBY, PMSBY and</text><text x="300.0" y="1175.0" font-size="11" font-weight="normal" fill="#333" text-anchor="middle">widow pension, with pre-filled forms and a document checklist.</text>
+<rect x="1160" y="1235" width="440" height="86" rx="10" fill="#E1D5E7" stroke="#9673A6" stroke-width="2"/>
+<text x="1380.0" y="1273.0" font-size="13" font-weight="bold" fill="#111" text-anchor="middle">Amends if needed</text>
+<text x="1380.0" y="1293.0" font-size="11" font-weight="normal" fill="#333" text-anchor="middle">A reason is required. The change is added as a new version.</text>
+<rect x="620" y="1235" width="440" height="86" rx="10" fill="#FFE6CC" stroke="#D79B00" stroke-width="2"/>
+<text x="840.0" y="1273.0" font-size="13" font-weight="bold" fill="#111" text-anchor="middle">History kept</text>
+<text x="840.0" y="1293.0" font-size="11" font-weight="normal" fill="#333" text-anchor="middle">Every signature and amendment: who, when and why.</text>
+<rect x="80" y="1235" width="440" height="86" rx="10" fill="#F8CECC" stroke="#B85450" stroke-width="2" stroke-dasharray="7 5"/>
+<text x="300.0" y="1266.0" font-size="13" font-weight="bold" fill="#111" text-anchor="middle">At any moment: withdraw consent</text>
+<text x="300.0" y="1286.0" font-size="11" font-weight="normal" fill="#333" text-anchor="middle">Processing stops and all audio is deleted. A signed case keeps its</text><text x="300.0" y="1300.0" font-size="11" font-weight="normal" fill="#333" text-anchor="middle">signed status.</text>
+<polyline points="520.0,153.0 620.0,153.0" fill="none" stroke="#444" stroke-width="2" marker-end="url(#a)"/>
+<polyline points="300.0,196.0 300.0,235.0" fill="none" stroke="#444" stroke-width="2" marker-end="url(#a)"/>
+<polyline points="840.0,196.0 840.0,235.0" fill="none" stroke="#444" stroke-width="2" marker-end="url(#a)"/>
+<polyline points="520.0,278.0 620.0,278.0" fill="none" stroke="#444" stroke-width="2" marker-end="url(#a)"/>
+<polyline points="840.0,321.0 840.0,360.0" fill="none" stroke="#444" stroke-width="2" marker-end="url(#a)"/>
+<polyline points="620.0,403.0 300.0,403.0 300.0,485.0" fill="none" stroke="#444" stroke-width="2" marker-end="url(#a)"/>
+<text x="460.0" y="398.0" font-size="11" fill="#222" text-anchor="middle" stroke="#FFFFFF" stroke-width="4" paint-order="stroke" style="paint-order:stroke">asks</text>
+<polyline points="520.0,528.0 710.0,529.0" fill="none" stroke="#444" stroke-width="2" marker-end="url(#a)"/>
+<text x="615.0" y="523.5" font-size="11" fill="#222" text-anchor="middle" stroke="#FFFFFF" stroke-width="4" paint-order="stroke" style="paint-order:stroke">reply</text>
+<polyline points="840.0,479.0 840.0,446.0" fill="none" stroke="#444" stroke-width="2" marker-end="url(#a)"/>
+<text x="840.0" y="457.5" font-size="11" fill="#222" text-anchor="middle" stroke="#FFFFFF" stroke-width="4" paint-order="stroke" style="paint-order:stroke">unclear: asks again</text>
+<polyline points="970.0,529.0 1160.0,528.0" fill="none" stroke="#444" stroke-width="2" marker-end="url(#a)"/>
+<text x="1065.0" y="523.5" font-size="11" fill="#222" text-anchor="middle" stroke="#FFFFFF" stroke-width="4" paint-order="stroke" style="paint-order:stroke">no</text>
+<polyline points="840.0,579.0 840.0,610.0" fill="none" stroke="#444" stroke-width="2" marker-end="url(#a)"/>
+<text x="840.0" y="589.5" font-size="11" fill="#222" text-anchor="middle" stroke="#FFFFFF" stroke-width="4" paint-order="stroke" style="paint-order:stroke">yes</text>
+<polyline points="620.0,653.0 520.0,653.0" fill="none" stroke="#444" stroke-width="2" marker-start="url(#a)" marker-end="url(#a)"/>
+<polyline points="840.0,696.0 840.0,735.0" fill="none" stroke="#444" stroke-width="2" marker-end="url(#a)"/>
+<polyline points="620.0,778.0 520.0,778.0" fill="none" stroke="#444" stroke-width="2" marker-end="url(#a)"/>
+<polyline points="300.0,821.0 300.0,860.0" fill="none" stroke="#444" stroke-width="2" marker-end="url(#a)"/>
+<text x="300.0" y="835.5" font-size="11" fill="#222" text-anchor="middle" stroke="#FFFFFF" stroke-width="4" paint-order="stroke" style="paint-order:stroke">confirmed</text>
+<polyline points="520.0,903.0 620.0,903.0" fill="none" stroke="#444" stroke-width="2" marker-end="url(#a)"/>
+<polyline points="1060.0,903.0 1160.0,903.0" fill="none" stroke="#444" stroke-width="2" marker-end="url(#a)"/>
+<polyline points="840.0,946.0 840.0,985.0" fill="none" stroke="#444" stroke-width="2" marker-end="url(#a)"/>
+<text x="840.0" y="960.5" font-size="11" fill="#222" text-anchor="middle" stroke="#FFFFFF" stroke-width="4" paint-order="stroke" style="paint-order:stroke">accepted</text>
+<polyline points="1380.0,946.0 1380.0,985.0" fill="none" stroke="#444" stroke-width="2" marker-end="url(#a)"/>
+<polyline points="1060.0,1028.0 1160.0,1028.0" fill="none" stroke="#444" stroke-width="2" marker-end="url(#a)"/>
+<polyline points="1380.0,1071.0 1380.0,1110.0" fill="none" stroke="#444" stroke-width="2" marker-end="url(#a)"/>
+<polyline points="1160.0,1153.0 1060.0,1153.0" fill="none" stroke="#444" stroke-width="2" marker-end="url(#a)"/>
+<polyline points="620.0,1153.0 520.0,1153.0" fill="none" stroke="#444" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<polyline points="1380.0,1196.0 1380.0,1235.0" fill="none" stroke="#444" stroke-width="2" marker-end="url(#a)"/>
+<text x="1380.0" y="1210.5" font-size="11" fill="#222" text-anchor="middle" stroke="#FFFFFF" stroke-width="4" paint-order="stroke" style="paint-order:stroke">later</text>
+<polyline points="1160.0,1278.0 1060.0,1278.0" fill="none" stroke="#444" stroke-width="2" marker-end="url(#a)"/>
+<polyline points="840.0,1196.0 840.0,1235.0" fill="none" stroke="#444" stroke-width="2" marker-end="url(#a)"/>
+</svg>

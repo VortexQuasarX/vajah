@@ -8,7 +8,7 @@ CONSENT_VERSION = "2026-11-v1"
 
 Decision = Literal["given", "declined", "unclear"]
 
-# Kept short on purpose: text-to-speech accepts only ~480 characters per request.
+# Kept short on purpose: it is read aloud to a grieving family.
 _SCRIPTS = {
     "en-IN": (
         "I am very sorry for your family's loss. I am Vajah. With your permission I will ask a few gentle "

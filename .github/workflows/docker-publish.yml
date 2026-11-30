@@ -33,7 +33,9 @@ jobs:
             build_args: ""
           - image: vajah-frontend
             context: frontend
-            build_args: NEXT_PUBLIC_API_URL=${{ vars.NEXT_PUBLIC_API_URL || 'http://localhost:8001' }}
+            build_args: |
+              NEXT_PUBLIC_API_URL=${{ vars.NEXT_PUBLIC_API_URL || 'http://localhost:8001' }}
+              NEXT_PUBLIC_DEMO_LOGINS=${{ vars.NEXT_PUBLIC_DEMO_LOGINS || 'true' }}
     steps:
       - uses: actions/checkout@v4
 
