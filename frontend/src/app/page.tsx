@@ -505,20 +505,24 @@ export default function HomePage() {
             {/* Circular Round Mic Button for Start Conversation */}
             <div className="my-6 flex flex-col items-center justify-center">
               <Link
-                href="/cases/new"
+                href="/call"
+                aria-label="Start a voice call with Vajah"
                 className="group flex h-24 w-24 items-center justify-center rounded-full bg-emerald-700 text-white shadow-lg transition-all hover:bg-emerald-800 hover:scale-105 active:scale-95 ring-8 ring-emerald-100"
               >
                 <Mic className="h-10 w-10 transition-transform group-hover:scale-110" />
               </Link>
               <Link
-                href="/cases/new"
+                href="/call"
                 className="mt-3 text-sm font-bold text-emerald-950 hover:underline"
               >
-                Start Conversation / உரையாடல் தொடங்கு
+                Start a call with Vajah / அழைப்பைத் தொடங்கு
               </Link>
               <p className="text-[11px] text-emerald-800">
-                Tap the mic to begin speaking naturally in your language
+                Vajah speaks first, then you just answer
               </p>
+              <Link href="/cases/new" className="mt-2 text-[11px] text-slate-600 underline">
+                Fill a form instead
+              </Link>
             </div>
 
             {/* Language-Aware Guidance Note on Landing Page */}

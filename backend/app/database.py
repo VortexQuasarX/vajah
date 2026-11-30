@@ -43,6 +43,8 @@ def init_db() -> None:
                 conn.execute(text("ALTER TABLE cases ADD COLUMN language_code VARCHAR DEFAULT 'ta-IN' NOT NULL"))
             if "shared_with_user_id" not in case_cols:
                 conn.execute(text("ALTER TABLE cases ADD COLUMN shared_with_user_id VARCHAR"))
+            if "call_step" not in case_cols:
+                conn.execute(text("ALTER TABLE cases ADD COLUMN call_step VARCHAR"))
             consent_cols = {
                 "consent_status": "VARCHAR DEFAULT 'pending' NOT NULL",
                 "consent_method": "VARCHAR",

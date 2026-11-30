@@ -14,9 +14,13 @@ from app.services.dialogue_manager import (
     get_next_pending_question,
     get_prompts_for_lang,
     get_question_by_id,
+    get_question_prompt,
     initialize_case_who_answers,
     load_who_questions,
 )
+from app.routers.cases import _build_readback_summary
+from app.services import assignment_service
+from app.services import call_service as call
 from app.services.consent_service import (
     CONSENT_VERSION,
     classify_consent,
@@ -46,6 +50,151 @@ def _serialize_who_answers(db: Session, case_id: str):
         )
         for w in rows
     ]
+
+
+async def _question_text(case: Case, question, is_clarification: bool = False) -> str:
+    """In a voice call use the prepared wording (instant, and its audio is cached); elsewhere let AI reword it."""
+    if case.call_step is not None:
+        return get_question_prompt(question, case.language_code, is_clarification=is_clarification)
+    return await rewrite_question_warm_hindi(
+        question, is_clarification=is_clarification, sensitivity_flag=case.sensitivity_flag, language_code=case.language_code
+    )
+
+
+async def _reply(
+    db: Session,
+    case: Case,
+    text: str,
+    transcript: str,
+    stt_provider: str,
+    qid: Optional[str] = None,
+    turn_index: Optional[int] = None,
+) -> InterviewTurnResponse:
+    """Record what Vajah says in a voice call, speak it, and tell the call screen where we are."""
+    db.add(
+        InterviewTurn(
+            case_id=case.id,
+            turn_index=turn_index or len(case.turns) + 1,
+            speaker="vajah",
+            who_question_id=qid,
+            prompt_text_hi=text,
+        )
+    )
+    db.commit()
+    db.refresh(case)
+    stage = call.stage_for(case)
+    return InterviewTurnResponse(
+        case_id=case.id,
+        status=case.status,
+        transcript_text=transcript,
+        stt_provider=stt_provider,
+        next_who_question_id=qid,
+        vajah_text_hi=text,
+        vajah_audio_b64=await synthesize_speech_b64(text, language_code=case.language_code),
+        who_answers=_serialize_who_answers(db, case.id),
+        completed=stage in {"done", "ended"},
+        sensitivity_flag=case.sensitivity_flag,
+        stage=stage,
+    )
+
+
+async def _first_health_question(db: Session, case: Case, lead_in: str):
+    next_q = get_next_pending_question(db, case, phase1_only=False)
+    if not next_q:
+        return lead_in, None
+    return lead_in + await _question_text(case, next_q), next_q["who_question_id"]
+
+
+async def _read_back(db: Session, case: Case) -> str:
+    db.refresh(case)
+    case.readback_summary_hi = await _build_readback_summary(case)
+    case.readback_confirmed = False
+    return case.readback_summary_hi + call.say(case.language_code, "summary_ask")
+
+
+async def _handle_call_step(db: Session, case: Case, transcript: str, stt_provider: str, enc_path) -> InterviewTurnResponse:
+    """The parts of a voice call that are not health questions: the details, the summary and the doctor."""
+    step, lang = case.call_step, case.language_code
+    turn_idx = len(case.turns) + 1
+    family_turn = InterviewTurn(
+        case_id=case.id,
+        turn_index=turn_idx,
+        speaker="family",
+        who_question_id=None,
+        transcript_text=transcript,
+        stt_provider=stt_provider,
+        audio_enc_path=enc_path,
+    )
+    db.add(family_turn)
+    db.flush()
+    qid = None
+
+    if step in call.INTAKE_STEPS:
+        outcome, text = await call.handle_detail_answer(case, transcript)
+        if outcome == "stop":
+            case.status = "stopped"
+            case.call_step = "done"
+        elif outcome == "ready":
+            db.flush()
+            text, qid = await _first_health_question(db, case, text)
+
+    elif step == "summary":
+        said_yes = call.parse_yes_no(transcript) is True and len(transcript.split()) <= 6
+        corrections = [] if said_yes else (await extract_who_answers(transcript, None, load_who_questions(phase1_only=False))).extracted_answers
+        if said_yes:
+            case.readback_confirmed = True
+            case.status = "ready_for_review"
+            case.call_step = "doctor"
+            text = call.say(lang, "doctor")
+        elif corrections:
+            for item in corrections:
+                row = (
+                    db.query(WhoAnswer)
+                    .filter(WhoAnswer.case_id == case.id, WhoAnswer.who_question_id == item.who_question_id)
+                    .first()
+                )
+                if row:
+                    duration = f"Y ({item.duration_text})" if item.duration_text and item.normalized_value == "Y" else None
+                    row.normalized_value = duration or item.normalized_value
+                    row.raw_value = item.raw_evidence
+                    row.confidence = item.confidence
+                    row.evidence_turn_id = family_turn.id
+                    row.status = "answered"
+            db.flush()
+            text = await _read_back(db, case)
+        else:
+            text = call.say(lang, "summary_again")
+
+    elif step == "doctor":
+        answer = call.parse_yes_no(transcript)
+        notify_args = None
+        if answer is None:
+            text = call.say(lang, "doctor_again")
+        else:
+            case.call_step = "done"
+            text = call.say(lang, "doctor_later")
+            if answer:
+                existing = assignment_service.active_invite_for_case(db, case.id)
+                invite = existing or assignment_service.auto_assign(db, case)
+                if invite is None:
+                    text = call.say(lang, "doctor_none")
+                else:
+                    db.flush()
+                    doctor = db.query(User).filter(User.id == invite.doctor_id).first()
+                    text = call.say(lang, "doctor_sent").format(name=doctor.full_name)
+                    if existing is None:
+                        notify_args = (doctor, case, invite)
+        res = await _reply(db, case, text, transcript, stt_provider, qid=qid, turn_index=turn_idx + 1)
+        if notify_args is not None:
+            from app.services.notifications import notify_doctor_invite
+
+            notify_doctor_invite(*notify_args)
+        return res
+
+    else:  # done
+        text = call.say(lang, "done")
+
+    return await _reply(db, case, text, transcript, stt_provider, qid=qid, turn_index=turn_idx + 1)
 
 
 async def _handle_consent_turn(
@@ -81,17 +230,20 @@ async def _handle_consent_turn(
         if not case.consent_text:
             case.consent_text = consent_script(case.language_code)
             case.consent_text_version = CONSENT_VERSION
-        next_q = get_next_pending_question(db, case, phase1_only=False)
-        if next_q:
-            q_text = await rewrite_question_warm_hindi(
-                next_q, is_clarification=False, sensitivity_flag=case.sensitivity_flag, language_code=case.language_code
-            )
-            reassurance = prompts["not_present"] if case.respondent_present_at_death is False else ""
-            vajah_text = consent_thanks(case.language_code) + reassurance + q_text
-            qid = next_q["who_question_id"]
+        next_q = None
+        if case.call_step is not None:
+            case.call_step = "relation"
+            vajah_text = consent_thanks(case.language_code) + call.say(case.language_code, "relation")
         else:
-            vajah_text = prompts["completed"]
-            completed = True
+            next_q = get_next_pending_question(db, case, phase1_only=False)
+            if next_q:
+                q_text = await _question_text(case, next_q)
+                reassurance = prompts["not_present"] if case.respondent_present_at_death is False else ""
+                vajah_text = consent_thanks(case.language_code) + reassurance + q_text
+                qid = next_q["who_question_id"]
+            else:
+                vajah_text = prompts["completed"]
+                completed = True
     elif decision == "declined":
         case.consent_status = "declined"
         case.consent_given = False
@@ -124,8 +276,9 @@ async def _handle_consent_turn(
         vajah_text_hi=vajah_text,
         vajah_audio_b64=audio_b64,
         who_answers=_serialize_who_answers(db, case.id),
-        completed=completed,
+        completed=completed if case.call_step is None else decision == "declined",
         sensitivity_flag=case.sensitivity_flag,
+        stage=call.stage_for(case),
     )
 
 
@@ -140,8 +293,19 @@ async def start_interview(
     ensure_consent_active(case)
     ensure_answers_editable(case)
     initialize_case_who_answers(db, case, phase1_only=False)
-    next_q = get_next_pending_question(db, case, phase1_only=False)
     prompts = get_prompts_for_lang(case.language_code)
+
+    if case.call_step is not None and case.consent_given:
+        if case.call_step in call.INTAKE_STEPS:
+            return await _reply(db, case, call.prompt_for(case), "", "none")
+        if case.call_step == "summary":
+            return await _reply(db, case, await _read_back(db, case), "", "none")
+        if case.call_step in {"doctor", "done"}:
+            return await _reply(db, case, call.say(case.language_code, case.call_step), "", "none")
+
+    # While a call is still collecting details, skip rules must not run: age and sex are not known yet.
+    in_intake = case.call_step is not None and not case.consent_given
+    next_q = None if in_intake else get_next_pending_question(db, case, phase1_only=False)
 
     if not case.consent_given:
         # Ask for consent in full, and keep the exact wording the family was given.
@@ -150,9 +314,7 @@ async def start_interview(
         case.consent_text_version = CONSENT_VERSION
         qid = None
     elif next_q:
-        q_text = await rewrite_question_warm_hindi(
-            next_q, is_clarification=False, sensitivity_flag=case.sensitivity_flag, language_code=case.language_code
-        )
+        q_text = await _question_text(case, next_q)
         reassurance = prompts["not_present"] if case.respondent_present_at_death is False else ""
         vajah_text = prompts["intro_short"] + reassurance + q_text
         qid = next_q["who_question_id"]
@@ -184,6 +346,7 @@ async def start_interview(
         who_answers=_serialize_who_answers(db, case.id),
         completed=(next_q is None and case.consent_given),
         sensitivity_flag=case.sensitivity_flag,
+        stage=call.stage_for(case),
     )
 
 
@@ -218,6 +381,7 @@ async def submit_interview_turn(
             who_answers=_serialize_who_answers(db, case.id),
             paused_for_care=True,
             sensitivity_flag=case.sensitivity_flag,
+            stage=call.stage_for(case),
         )
 
     enc_path = None
@@ -253,11 +417,15 @@ async def submit_interview_turn(
             vajah_audio_b64=audio_b64,
             who_answers=_serialize_who_answers(db, case.id),
             sensitivity_flag=case.sensitivity_flag,
+            stage=call.stage_for(case),
         )
 
     if case.consent_status == "pending":
         # Whatever is said now is an answer to the consent question, never to a medical question.
         return await _handle_consent_turn(db, case, transcript, stt_provider, enc_path, prompts)
+
+    if case.call_step is not None and case.call_step != "questions":
+        return await _handle_call_step(db, case, transcript, stt_provider, enc_path)
 
     current_q = get_question_by_id(current_question_id, phase1_only=False) if current_question_id else None
     if not current_q:
@@ -303,6 +471,7 @@ async def submit_interview_turn(
             who_answers=_serialize_who_answers(db, case.id),
             paused_for_care=True,
             sensitivity_flag=case.sensitivity_flag,
+            stage=call.stage_for(case),
         )
 
     needs_clarification = False
@@ -350,9 +519,7 @@ async def submit_interview_turn(
 
     if needs_clarification and current_q:
         next_q = current_q
-        q_text = await rewrite_question_warm_hindi(
-            next_q, is_clarification=True, sensitivity_flag=case.sensitivity_flag, language_code=case.language_code
-        )
+        q_text = await _question_text(case, next_q, is_clarification=True)
         if nlu.multiple_speakers_or_noise:
             vajah_text = prompts["multi_speaker"] + q_text
         else:
@@ -361,13 +528,18 @@ async def submit_interview_turn(
         next_q = get_next_pending_question(db, case, phase1_only=False)
         if next_q:
             preamble = prompts["sensitive"].get(case.sensitivity_flag, "")
-            q_text = await rewrite_question_warm_hindi(
-                next_q, is_clarification=False, sensitivity_flag=case.sensitivity_flag, language_code=case.language_code
-            )
-            vajah_text = f"{preamble}{q_text}".strip()
+            # in a call the gentle preamble is said once, not before every following question
+            if case.call_step is not None and next_q["who_question_id"] != "Id10147":
+                preamble = ""
+            vajah_text = f"{preamble}{await _question_text(case, next_q)}".strip()
         else:
             case.status = "ready_for_review"
-            vajah_text = prompts["completed"]
+            if case.call_step is not None:
+                case.call_step = "summary"
+                db.flush()
+                vajah_text = await _read_back(db, case)
+            else:
+                vajah_text = prompts["completed"]
 
     db.add(
         InterviewTurn(
@@ -390,7 +562,8 @@ async def submit_interview_turn(
         vajah_text_hi=vajah_text,
         vajah_audio_b64=audio_b64,
         who_answers=_serialize_who_answers(db, case.id),
-        completed=(next_q is None),
+        completed=(next_q is None and case.call_step is None),
         sensitivity_flag=case.sensitivity_flag,
         death_over_one_year=case.death_over_one_year,
+        stage=call.stage_for(case),
     )

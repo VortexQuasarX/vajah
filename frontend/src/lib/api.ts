@@ -421,3 +421,8 @@ export function speakClaimsPrompt(
     body: form,
   });
 }
+
+/** A voice call starts with only the language; the rest is asked in the conversation, after consent. */
+export function createCallCase(language_code: "ta-IN" | "tanglish" | "en-IN"): Promise<CaseItem> {
+  return apiFetch<CaseItem>("/api/cases/call", { method: "POST", body: JSON.stringify({ language_code }) });
+}

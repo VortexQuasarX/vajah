@@ -13,8 +13,8 @@ Vajah is a multilingual (Tamil, Tanglish, and English), mobile-first voice and P
 
 1. **Gentle Condolence & Spoken Consent**
    - Opens with culturally sensitive condolences in Tamil, Tanglish, or English, explains rights clearly, captures explicit spoken or typed consent with versioned wording, and allows stopping/withdrawing consent at any point (automatically purging audio and blocking further processing; unsigned cases can also be erased via `DELETE /api/cases/{id}`).
-2. **WHO 2022 Verbal Autopsy Interview**
-   - Runs a curated 18-question adult WHO VA interview with skip logic, single-breath multi-symptom extraction, client-side Web Audio RMS / VAD silence detection, and offline turn queuing (encrypted in browser IndexedDB via WebCrypto AES-GCM while signed in) plus PWA shell caching.
+2. **Hands-Free Voice Call & WHO 2022 Verbal Autopsy Interview**
+   - Supports both a **phone-call-style guided Voice Call (`/call`, `POST /api/cases/call`)**—where Vajah speaks first, pauses on ~2.2s silence, and completes intake, health questions, spoken summary, and doctor assignment—and the standard form flow (`/cases/new`) with skip logic, single-breath multi-symptom extraction, encrypted browser IndexedDB offline queuing, and PWA shell caching.
 3. **Read-Back & Family ↔ Health Worker Handoff**
    - Generates a plain-language summary for voice or text correction and confirmation, and supports controlled **Family ↔ Health Worker (`asha`) case handoff** (`POST /api/cases/{id}/share` / `DELETE /api/cases/{id}/share`) so a local health worker can help assess benefits while consent withdrawal and erasure remain strictly owner-only.
 4. **Doctor Discovery, Escalation & Cause Card**
@@ -32,7 +32,7 @@ Vajah is a multilingual (Tamil, Tanglish, and English), mobile-first voice and P
 | **Backend** | Python 3.12, FastAPI, Uvicorn, SQLAlchemy 2, Alembic, `uv` |
 | **Database** | SQLite (single-node default) or PostgreSQL 16 (`psycopg[binary]`, multi-replica ready) |
 | **Frontend & PWA** | Next.js 15 (App Router, standalone build), React 19, TypeScript, Tailwind CSS v4, Service Worker + WebCrypto IndexedDB queue |
-| **Speech & NLU** | Sarvam AI (`saaras:v3` STT / `bulbul:v2` TTS), Google Gemini, optional OpenAI Whisper fallback, honest offline rule fallback |
+| **Speech & NLU** | Sarvam AI (`saaras:v3` STT / `bulbul:v3` TTS), Google Gemini Audio STT/TTS fallbacks, optional OpenAI Whisper fallback, provider circuit breaker (`breaker.py`), honest offline rule fallback |
 | **Cause Inference** | Optional `openVA::InterVA5` via `Rscript` + Gemini differential + rule-based screening fallback |
 | **Security & Storage** | Short-lived in-memory JWT + rotating `HttpOnly` refresh cookie (`auth_sessions`), `EncryptedText` Fernet DB field encryption, Fernet-encrypted audio (`local` disk or S3-compatible bucket via `boto3`), Redis (`REDIS_URL`) or SQL (`login_fail_events`) shared login throttling & API rate limiting |
 
@@ -105,7 +105,7 @@ uv run --frozen alembic check
 
 ### Local Checks
 ```bash
-# Backend (157 tests across 15 test files)
+# Backend (192 tests across 18 test files)
 cd backend && uv run --frozen pytest -q
 
 # Frontend lint, unit/component tests (11 Vitest tests across 3 files), build, typecheck

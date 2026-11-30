@@ -26,6 +26,22 @@ create case ──► consent asked in the interview ──► interview (18 scr
 **Case statuses:** `in_progress`, `paused`, `stopped`, `ready_for_review`, `signed`. `signed` can only be reached by a
 doctor signing; it cannot be set through the status endpoint.
 
+## The voice call (family members)
+
+`/call` is a hands-free conversation: Vajah speaks, the microphone opens by itself, and a pause of about 2 seconds sends
+the answer. The server decides the order (`cases.call_step`, `backend/app/services/call_service.py`):
+
+consent → who was lost → name (optional) → age → sex (only if the relation did not tell it) → were you with them →
+read the details back → health questions → spoken summary (confirm or correct) → "shall I send this to a doctor?"
+
+- Nothing about the person who died is asked or stored before consent. An unclear age or relation is asked again, never
+  guessed. Ages under 12 end the call (the questions are for ages 12 and over).
+- Start with `POST /api/cases/call {language_code}`, then the usual `/api/interview/{id}/start` and `/turn`; replies
+  carry `stage`. Starting again resumes at the same step.
+- The call records audio and sends it to the server (Sarvam, falling back to Gemini). It does not use the browser's
+  speech recognition. If no voice can be produced, the words are shown on screen and the call carries on.
+- The form flow (`/cases/new`) is still available. Tests: `backend/tests/test_voice_call.py`.
+
 ## 1. Consent (first step of every interview)
 
 `POST /api/interview/{id}/start` returns the consent request; the family's first reply is read as a yes, a no, or

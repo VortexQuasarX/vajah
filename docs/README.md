@@ -44,13 +44,13 @@ of the same diagrams. If you change a diagram, re-export it (File → Export as 
 ## Checking everything
 
 ```bash
-cd backend && uv run pytest -q                       # 157 tests across 15 test files
+cd backend && uv run pytest -q                       # 192 tests across 18 test files
 cd frontend && npm run lint && npm test && npm run build && npx tsc --noEmit
 cd frontend && npm run test:e2e                      # Playwright Chromium end-to-end flow
 scripts/release.sh                                   # builds Docker images locally after checks
 ```
 
-The backend tests cover the rules above (including `EncryptedText` at-rest DB encryption, S3 storage, distributed login throttling & rate limiting, webhook notifications, Alembic migrations, and Family ↔ Health Worker case handoff). Vitest covers 11 unit/component tests across benefits logic (`benefitsLogic.test.ts`), token refresh & share API helpers (`api.test.ts`), and React UI components (`components.test.tsx`), and Playwright (`frontend/e2e/vajah.spec.ts`) verifies live Chromium login, case creation, consent/interview turns, review handoff, claims UI, and PWA assets.
+The backend tests cover the rules above (including `EncryptedText` at-rest DB encryption, S3 storage, distributed login throttling & rate limiting, webhook notifications, Alembic migrations, Voice Call flow, STT/TTS circuit breaker & fallback, and Family ↔ Health Worker case handoff). Vitest covers 11 unit/component tests across benefits logic (`benefitsLogic.test.ts`), token refresh & share API helpers (`api.test.ts`), and React UI components (`components.test.tsx`), and Playwright (`frontend/e2e/vajah.spec.ts`) verifies live Chromium login, `/call` voice call entry, case creation, consent/interview turns, review handoff, claims UI, and PWA assets.
 
 ## Known limitations (also listed on each page)
 

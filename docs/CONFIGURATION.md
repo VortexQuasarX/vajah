@@ -45,11 +45,17 @@ All settings are environment variables. The backend reads them (and a `.env` fil
 
 | Variable | Default | Notes |
 |---|---|---|
-| `DATABASE_URL` | `sqlite:///backend/vajah.db` | SQLite; one backend replica only |
-| `ENCRYPTED_AUDIO_DIR` | `backend/encrypted_audio` | where encrypted audio is kept |
+| `DATABASE_URL` | `sqlite:///backend/vajah.db` | SQLite (single replica) or PostgreSQL (`postgresql+psycopg://...`, run `alembic upgrade head`) |
+| `ENCRYPTED_AUDIO_DIR` | `backend/encrypted_audio` | where encrypted audio is kept when `AUDIO_STORAGE_BACKEND=local` |
+| `AUDIO_STORAGE_BACKEND` | `local` | `local` or `s3` (Fernet-encrypted uploads via `AUDIO_S3_BUCKET` / `AUDIO_S3_ENDPOINT_URL`) |
+| `REDIS_URL` | blank | optional Redis URL for shared login throttling and API rate limiting across replicas |
+| `API_RATE_LIMIT_PER_MINUTE` | `0` | per-IP API cap when `> 0` (e.g. `120` in Docker Compose; `/api/health` exempt) |
+| `NOTIFY_WEBHOOK_URL` / `SMTP_HOST` | blank | optional non-PII doctor invite & timeout-escalation notifications |
 | `MAX_AUDIO_BYTES` | `10485760` | upload cap (10 MB) |
-| `SARVAM_STT_MODEL` / `SARVAM_TTS_MODEL` / `SARVAM_TTS_SPEAKER` | `saaras:v3` / `bulbul:v2` / `anushka` | speech models |
-| `GEMINI_MODEL` | `gemini-3.5-flash-lite` | language model |
+| `SARVAM_STT_MODEL` / `SARVAM_TTS_MODEL` / `SARVAM_TTS_SPEAKER` | `saaras:v3` / `bulbul:v3` / `kavitha` | speech models |
+| `GEMINI_MODEL` | `gemini-3.5-flash-lite` | language model (`gemini-2.5-flash`, now unavailable, is replaced automatically) |
+| `GEMINI_TTS_MODEL` / `GEMINI_TTS_VOICE` | `gemini-3.8-flash-lite-tts` / `Kore` | spoken replies when Sarvam is unavailable. Google's free tier reported a limit of **10 requests per day** (seen 29 Nov 2026), too few for a call |
+| `GEMINI_STT_MODEL` / `GEMINI_STT_BACKUP_MODEL` | `gemini-3.5-flash-lite` / `gemini-3.5-flash` | transcription when Sarvam is unavailable |
 
 ## Frontend (build time)
 
@@ -61,7 +67,7 @@ All settings are environment variables. The backend reads them (and a `.env` fil
 ## Docker and the pipeline
 
 `docker-compose.yml` passes through `JWT_SECRET`, `AUDIO_ENCRYPTION_KEY`, `COOKIE_SECURE`, `PRIVILEGED_SIGNUP_CODE`,
-`SEED_DEMO_DATA`, and the API keys plus `CORS_ORIGINS`, and passes `NEXT_PUBLIC_API_URL` and `NEXT_PUBLIC_DEMO_LOGINS` to the frontend build, all from the root `.env` (`DATABASE_URL` is fixed in the file), and keeps the database and audio on the `backend_data` volume mounted at `/data`.
+`SEED_DEMO_DATA`, `DATABASE_URL`, `AUDIO_STORAGE_BACKEND`, `AUDIO_S3_BUCKET`, `AUDIO_S3_ENDPOINT_URL`, `REDIS_URL`, `API_RATE_LIMIT_PER_MINUTE`, `NOTIFY_WEBHOOK_URL`, `SMTP_HOST`, and the API keys plus `CORS_ORIGINS`, passes `NEXT_PUBLIC_API_URL` and `NEXT_PUBLIC_DEMO_LOGINS` to the frontend build, and keeps local SQLite/audio on `backend_data` at `/data`.
 GitHub secrets and variables for publishing images are in [CI-CD.md](CI-CD.md).
 
 ## Production checklist

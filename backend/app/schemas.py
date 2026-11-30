@@ -46,6 +46,12 @@ class CaseCreateRequest(BaseModel):
     consent_given: bool = False  # ignored: consent is always asked for, and recorded, by the interview
 
 
+class CallCreateRequest(BaseModel):
+    """A voice call starts with only the language; everything else is asked in the conversation, after consent."""
+
+    language_code: Literal["ta-IN", "tanglish", "en-IN"] = "ta-IN"
+
+
 class CaseStatusUpdate(BaseModel):
     status: Literal["in_progress", "paused", "stopped", "ready_for_review"]
 
@@ -132,6 +138,7 @@ class InterviewTurnResponse(BaseModel):
     paused_for_care: bool = False
     sensitivity_flag: str = "none"
     death_over_one_year: bool = False
+    stage: Optional[str] = None  # voice call only: consent | about | questions | summary | doctor | done | ended
 
 
 class ReadbackResponse(BaseModel):

@@ -62,6 +62,8 @@ class Case(Base):
     consent_text = Column(EncryptedText, nullable=True)  # the exact wording the family was shown/told
     consent_audio_path = Column(String, nullable=True)
     status = Column(String, nullable=False, default="in_progress")
+    # Voice-call cases only: where the guided conversation is (see services/call_service.py). NULL = form-created case.
+    call_step = Column(String, nullable=True)
     sensitivity_flag = Column(String, nullable=False, default="none")
     death_over_one_year = Column(Boolean, nullable=False, default=False)
     readback_summary_hi = Column(EncryptedText, nullable=True)

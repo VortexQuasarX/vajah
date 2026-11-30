@@ -19,10 +19,16 @@ test("end-to-end family case creation, consent/interview, review handoff, claims
   await page.locator('input[type="password"]').fill("user123");
   await page.locator("form").getByRole("button", { name: "Sign In" }).click();
 
-  await expect(page.getByText(/Start Conversation/i)).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText(/Start a call with Vajah/i)).toBeVisible({ timeout: 15_000 });
+
+  // 2b. Verify hands-free Voice Call screen (/call) loads cleanly and links to form fallback
+  await page.getByRole("link", { name: /Start a call with Vajah/i }).click();
+  await page.waitForURL(/\/call$/, { timeout: 15_000 });
+  await expect(page.getByRole("heading", { name: "Talk with Vajah" })).toBeVisible();
+  await page.getByRole("link", { name: "Fill a form instead" }).click();
+  await page.waitForURL(/\/cases\/new$/, { timeout: 15_000 });
 
   // 3. Create a new English case
-  await page.goto("/cases/new");
   await page.getByRole("button", { name: "English", exact: true }).click();
   await page.getByPlaceholder("e.g. Murugan S").fill("E2E Family Case");
   await page.getByRole("button", { name: /Start Interview/i }).click();
