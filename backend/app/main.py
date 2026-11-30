@@ -14,6 +14,7 @@ import app.database as database_mod
 from app.config import settings
 from app.routers import auth, cases, claims, interview, invites
 from app.seed import seed_default_users, seed_demo_cases
+from app.services import elevenlabs_service
 from app.services.assignment_service import expire_overdue_invites
 from app.services.session_service import purge_old_sessions
 
@@ -153,6 +154,7 @@ def health():
         "version": "1.0.0",
         "database": "ok" if db_ok else "error",
         "capabilities": {
+            "elevenlabs_voice": elevenlabs_service.is_configured(),
             "sarvam_voice": sarvam_ok,
             "gemini_nlu": gemini_ok,
             "whisper_fallback": bool(settings.openai_api_key),

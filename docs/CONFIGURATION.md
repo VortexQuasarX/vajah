@@ -13,6 +13,8 @@ All settings are environment variables. The backend reads them (and a `.env` fil
 |---|---|---|
 | `JWT_SECRET` | generated into `backend/.local_jwt_secret` | signs access tokens. **Set it in production**: a generated one is lost if the container is recreated, which ends every session. Generate: `python3 -c "import secrets;print(secrets.token_urlsafe(48))"` |
 | `AUDIO_ENCRYPTION_KEY` | generated into `backend/.local_audio_key` | Fernet key for stored audio. **Set it in production**: if lost, stored audio becomes unreadable. Generate: `python3 -c "from cryptography.fernet import Fernet;print(Fernet.generate_key().decode())"` |
+| `ELEVENLABS_API_KEY` | empty | optional; when set, ElevenLabs is tried first for speech in both directions. Check it with `backend/scripts/check_elevenlabs.py` |
+| `ELEVENLABS_VOICE_ID` / `ELEVENLABS_TTS_MODEL` / `ELEVENLABS_STT_MODEL` | account's first default voice / `eleven_flash_v2_5` / `scribe_v3` | Voice Library voices are not available through the API on the free plan |
 | `SARVAM_API_KEY` | empty | speech-to-text and text-to-speech; without it the app falls back (browser speech, Gemini audio, Whisper) |
 | `GEMINI_API_KEY` | empty | answer extraction, question wording, read-back, AI cause suggestions; without it keyword fallbacks are used and the AI panel says it is unavailable |
 | `OPENAI_API_KEY` | empty | optional Whisper fallback; when set, the consent wording also names OpenAI |

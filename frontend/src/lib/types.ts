@@ -174,6 +174,7 @@ export interface HealthStatus {
   version: string;
   database: string;
   capabilities: {
+    elevenlabs_voice: boolean;
     sarvam_voice: boolean;
     gemini_nlu: boolean;
     whisper_fallback: boolean;
