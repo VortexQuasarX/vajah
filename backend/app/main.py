@@ -1,13 +1,17 @@
 import asyncio
+from collections import defaultdict
+from contextlib import asynccontextmanager
 import logging
 import shutil
-from contextlib import asynccontextmanager
-from fastapi import FastAPI
+import threading
+import time
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
+import app.database as database_mod
 from app.config import settings
-from app.database import SessionLocal, engine, init_db
 from app.routers import auth, cases, claims, interview, invites
 from app.seed import seed_default_users, seed_demo_cases
 from app.services.assignment_service import expire_overdue_invites
@@ -15,11 +19,45 @@ from app.services.session_service import purge_old_sessions
 
 logger = logging.getLogger(__name__)
 
+_rl_lock = threading.Lock()
+_rl_buckets: dict[str, list[float]] = defaultdict(list)
+
+
+def _check_rate_limit(client_key: str, limit: int) -> int:
+    """Return 0 if under per-minute cap, else Retry-After seconds (Redis or memory)."""
+    url = settings.redis_url.strip()
+    if url:
+        try:
+            import redis
+
+            r = redis.Redis.from_url(url, socket_timeout=1.0, decode_responses=True)
+            window_key = f"vajah:rl:{client_key}:{int(time.time() // 60)}"
+            count = r.incr(window_key)
+            if count == 1:
+                r.expire(window_key, 65)
+            return 60 if count > limit else 0
+        except Exception:
+            pass
+
+    now = time.time()
+    cutoff = now - 60.0
+    with _rl_lock:
+        recent = [t for t in _rl_buckets[client_key] if t > cutoff]
+        if len(recent) >= limit:
+            _rl_buckets[client_key] = recent
+            return max(1, int(60.0 - (now - recent[0])) + 1)
+        recent.append(now)
+        _rl_buckets[client_key] = recent
+    return 0
+
+
+def reset_rate_limit_for_tests() -> None:
+    with _rl_lock:
+        _rl_buckets.clear()
+
 
 def _sweep_overdue_invites() -> None:
-    import app.main as _self  # resolved lazily so tests can swap SessionLocal
-
-    db = _self.SessionLocal()
+    db = database_mod.SessionLocal()
     try:
         expire_overdue_invites(db)
         purge_old_sessions(db)
@@ -39,8 +77,8 @@ async def _invite_sweeper() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    init_db()
-    db = SessionLocal()
+    database_mod.init_db()
+    db = database_mod.SessionLocal()
     try:
         if settings.seed_demo_data:
             logger.warning(
@@ -74,6 +112,22 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
+@app.middleware("http")
+async def api_rate_limit_middleware(request: Request, call_next):
+    limit = settings.api_rate_limit_per_minute
+    if limit > 0 and request.url.path.startswith("/api/") and request.url.path != "/api/health":
+        client_host = request.client.host if request.client else "unknown"
+        retry_after = _check_rate_limit(client_host, limit)
+        if retry_after > 0:
+            return JSONResponse(
+                status_code=429,
+                content={"detail": "Rate limit exceeded. Please slow down."},
+                headers={"Retry-After": str(retry_after)},
+            )
+    return await call_next(request)
+
+
 app.include_router(auth.router)
 app.include_router(cases.router)
 app.include_router(interview.router)
@@ -85,7 +139,7 @@ app.include_router(invites.router)
 def health():
     db_ok = False
     try:
-        with engine.connect() as conn:
+        with database_mod.engine.connect() as conn:
             conn.execute(text("SELECT 1"))
         db_ok = True
     except Exception:
@@ -103,5 +157,7 @@ def health():
             "gemini_nlu": gemini_ok,
             "whisper_fallback": bool(settings.openai_api_key),
             "openva_r": bool(shutil.which("Rscript")),
+            "audio_storage": settings.audio_storage_backend.strip().lower() or "local",
+            "notifications_configured": bool(settings.notify_webhook_url.strip() or settings.smtp_host.strip()),
         },
     }

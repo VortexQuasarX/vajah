@@ -44,17 +44,18 @@ of the same diagrams. If you change a diagram, re-export it (File → Export as 
 ## Checking everything
 
 ```bash
-cd backend && uv run pytest -q                       # 153 tests across 14 test files
+cd backend && uv run pytest -q                       # 157 tests across 15 test files
 cd frontend && npm run lint && npm test && npm run build && npx tsc --noEmit
-scripts/release.sh                                   # all of the above, then builds both Docker images (no upload)
+cd frontend && npm run test:e2e                      # Playwright Chromium end-to-end flow
+scripts/release.sh                                   # builds Docker images locally after checks
 ```
 
-The backend tests cover the rules above (including `EncryptedText` at-rest DB encryption and Family ↔ Health Worker case handoff), and Vitest covers 11 unit/component tests across benefits eligibility & voice-reply parsing (`benefitsLogic.test.ts`), token refresh & share API helpers (`api.test.ts`), and React UI components (`components.test.tsx`). End-to-end multi-page Playwright browser automation is not in the repository.
+The backend tests cover the rules above (including `EncryptedText` at-rest DB encryption, S3 storage, distributed login throttling & rate limiting, webhook notifications, Alembic migrations, and Family ↔ Health Worker case handoff). Vitest covers 11 unit/component tests across benefits logic (`benefitsLogic.test.ts`), token refresh & share API helpers (`api.test.ts`), and React UI components (`components.test.tsx`), and Playwright (`frontend/e2e/vajah.spec.ts`) verifies live Chromium login, case creation, consent/interview turns, review handoff, claims UI, and PWA assets.
 
 ## Known limitations (also listed on each page)
 
-- Cause suggestions are screening aids from 18 questions, not validated, and the InterVA5 (R) path has not run against an R runtime here (R is not installed in this environment).
-- Doctors are not verified against a medical registry; the invitation code only controls who can sign up.
-- Withdrawing consent deletes audio only; unsigned cases can now be erased completely via `DELETE /api/cases/{id}` (signed death records remain legally locked).
-- Family accounts and health workers cannot share a case.
-- The login lockout and active-doctor tracking live in one server process / one SQLite database (single replica).
+- Cause suggestions are screening aids from 18 curated adult questions, not clinically validated; R/`openVA` is disabled by default in containers unless built with `INSTALL_OPENVA=true` or run on a host with `Rscript`.
+- Doctors are not verified against NMR/ABDM registries; an invitation code controls who can sign up.
+- Withdrawing consent deletes audio and blocks further processing; unsigned cases can be erased completely via `DELETE /api/cases/{id}` (signed death records remain legally locked).
+- Family accounts can hand off cases to health workers (`POST/DELETE /api/cases/{id}/share`) while keeping consent withdrawal and deletion owner-only.
+- Multi-replica horizontal scaling requires `DATABASE_URL` (PostgreSQL with Alembic migrations), `AUDIO_STORAGE_BACKEND=s3`, and optional `REDIS_URL` (`docker-compose.yml` defaults to single-node SQLite + local disk for one-command startup).

@@ -34,7 +34,7 @@ def init_db() -> None:
     import app.models  # noqa: F401
     Base.metadata.create_all(bind=engine)
     is_sqlite = engine.dialect.name == "sqlite"
-    ts_type = "DATETIME" if is_sqlite else "TIMESTAMP WITH TIME ZONE"
+    ts_type = "DATETIME" if is_sqlite else "TIMESTAMP"
 
     with engine.connect() as conn:
         case_cols = _table_columns("cases")

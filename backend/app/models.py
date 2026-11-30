@@ -48,7 +48,7 @@ class Case(Base):
     shared_with_user_id = Column(String, ForeignKey("users.id"), nullable=True, index=True)
     entry_mode = Column(String, nullable=False, default="asha")  # 'asha' | 'family'
     language_code = Column(String, nullable=False, default="ta-IN")  # 'ta-IN' | 'tanglish' | 'en-IN'
-    deceased_name = Column(String, nullable=True)
+    deceased_name = Column(EncryptedText, nullable=True)
     age_years = Column(Integer, nullable=False)
     sex = Column(String, nullable=False)  # 'female' | 'male' | 'other'
     respondent_relation = Column(String, nullable=False, default="family_member")
@@ -59,7 +59,7 @@ class Case(Base):
     consent_given_at = Column(DateTime, nullable=True)
     consent_withdrawn_at = Column(DateTime, nullable=True)
     consent_text_version = Column(String, nullable=True)
-    consent_text = Column(Text, nullable=True)  # the exact wording the family was shown/told
+    consent_text = Column(EncryptedText, nullable=True)  # the exact wording the family was shown/told
     consent_audio_path = Column(String, nullable=True)
     status = Column(String, nullable=False, default="in_progress")
     sensitivity_flag = Column(String, nullable=False, default="none")
@@ -213,3 +213,14 @@ class AuthSession(Base):
     user_agent = Column(String, nullable=True)
 
     user = relationship("User", foreign_keys=[user_id])
+
+
+class LoginFailEvent(Base):
+    """Shared failed-login window across multi-replica deployments."""
+
+    __tablename__ = "login_fail_events"
+
+    id = Column(String, primary_key=True, default=_uuid)
+    username = Column(String, nullable=False, index=True)
+    client_ip = Column(String, nullable=False, index=True)
+    failed_at = Column(Float, nullable=False, index=True)

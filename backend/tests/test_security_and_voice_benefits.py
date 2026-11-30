@@ -153,7 +153,14 @@ def test_sensitive_db_fields_encrypted_at_rest():
         cid = client.post(
             "/api/cases",
             headers=headers,
-            json={"entry_mode": "family", "language_code": "en-IN", "age_years": 58, "sex": "male", "consent_given": True},
+            json={
+                "entry_mode": "family",
+                "language_code": "en-IN",
+                "deceased_name": "Arjun Coimbatore",
+                "age_years": 58,
+                "sex": "male",
+                "consent_given": True,
+            },
         ).json()["id"]
         client.post(f"/api/interview/{cid}/start", headers=headers)
         client.post(f"/api/interview/{cid}/turn", headers=headers, data={"text_input": "yes"})
@@ -197,6 +204,14 @@ def test_sensitive_db_fields_encrypted_at_rest():
             ).scalar()
             assert summary_raw is not None and summary_raw.startswith("enc::")
 
+            case_pii = conn.execute(
+                text("SELECT deceased_name, consent_text FROM cases WHERE id = :cid"),
+                {"cid": cid},
+            ).fetchone()
+            assert case_pii is not None
+            assert case_pii[0] is not None and case_pii[0].startswith("enc::") and "Arjun" not in case_pii[0]
+            assert case_pii[1] is not None and case_pii[1].startswith("enc::")
+
             evidence_raw = conn.execute(
                 text("SELECT evidence_lines_json FROM cause_assessments WHERE case_id = :cid"),
                 {"cid": cid},
@@ -210,6 +225,7 @@ def test_sensitive_db_fields_encrypted_at_rest():
             assert claim_raw and all(r[0].startswith("enc::") for r in claim_raw if r[0])
 
         case_json = client.get(f"/api/cases/{cid}", headers=headers).json()
+        assert case_json["deceased_name"] == "Arjun Coimbatore"
         assert any(secret_phrase in (t.get("transcript_text") or "") for t in case_json["turns"])
         assert case_json["readback_summary_hi"]
 

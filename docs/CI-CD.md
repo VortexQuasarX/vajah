@@ -6,8 +6,8 @@ Two GitHub Actions workflows in `.github/workflows/`.
 
 | Workflow | Trigger | What it does |
 |---|---|---|
-| `ci.yml` | every pull request; push to `main` and `sesha` | **backend**: Python 3.12 + uv, `uv sync --frozen`, `pytest -q`. **frontend**: Node 20, `npm ci`, `npm run lint`, `npm test`, `npm run build`, `npx tsc --noEmit`. Superseded runs on the same ref are cancelled. |
-| `docker-publish.yml` | push to `main`; tags `v*.*.*` (never PRs) | Runs `ci.yml` first; builds each image, scans for fixable `CRITICAL,HIGH` CVEs using Trivy (`aquasecurity/trivy-action`), writes the summary table, and pushes both images to Docker Hub (linux/amd64) with GitHub Actions layer cache. |
+| `ci.yml` | every pull request; push to `main` and `sesha` | **Backend tests** (`pytest -q` SQLite), **PostgreSQL integration** (`alembic upgrade head`, `alembic check`, and full `pytest -q` against Postgres 16), **Frontend checks** (`lint`, Vitest `test`, `build`, `tsc --noEmit`), and **Playwright E2E** (real Chromium end-to-end flow). |
+| `docker-publish.yml` | push to `main`; tags `v*.*.*` (never PRs) | Runs `ci.yml` first; builds each image, scans for `HIGH,CRITICAL` CVEs and fails on fixable `CRITICAL` CVEs (`aquasecurity/trivy-action`), uploads CycloneDX SBOM artifacts, writes the summary table, and pushes both images to Docker Hub (`linux/amd64`). |
 
 Pushes to `main` therefore run the tests once, inside `docker-publish.yml` (not twice).
 
@@ -80,7 +80,8 @@ Backend settings (authoritative list: `backend/app/config.py`): `JWT_SECRET` (32
 ## Limitations
 
 - amd64 only. arm64 would need QEMU emulation, making the Next.js build several times slower; add `linux/arm64` to `platforms` if you need it (e.g. Apple Silicon servers).
-- Multi-replica scaling requires PostgreSQL (`DATABASE_URL` via bundled `psycopg[binary]`) and shared encrypted media storage; default SQLite remains single-replica unless switched to PostgreSQL.
-- Images are scanned for fixable `CRITICAL,HIGH` CVEs with Trivy (`exit-code: 0` reporting in workflow summaries so upstream base-image advisories do not block publishing), though Cosign image signing is not yet configured.
-- Branch protection on `main` requires the `Backend tests` and `Frontend checks` status checks and blocks force-pushes and branch deletion.
+- Multi-replica scaling requires PostgreSQL (`DATABASE_URL` + `alembic upgrade head`), S3-compatible audio storage (`AUDIO_STORAGE_BACKEND=s3`), and optional `REDIS_URL`; default Docker Compose uses SQLite + local disk for single-node quickstart.
+- Optional R/`openVA`: `backend/Dockerfile` builds lean by default (`INSTALL_OPENVA=false`); pass `--build-arg INSTALL_OPENVA=true` to install `r-base-core` + `InterVA5`/`openVA` inside the container image.
+- Trivy scans fail builds on fixable `CRITICAL` CVEs and attach CycloneDX SBOM artifacts, while fixable `HIGH` advisories are logged to workflow summaries; Cosign image signing is not yet configured.
+- Branch protection on `main` requires `Backend tests` and `Frontend checks` status checks and blocks force-pushes and branch deletion.
 - Forks' PRs run CI but never see Docker Hub secrets; publishing is skipped for them.

@@ -70,6 +70,20 @@ class Settings(BaseSettings):
     max_audio_bytes: int = 10 * 1024 * 1024  # 10 MB cap
 
     encrypted_audio_dir: Path = BACKEND_DIR / "encrypted_audio"
+    audio_storage_backend: str = "local"  # 'local' | 's3'
+    audio_s3_bucket: str = ""
+    audio_s3_prefix: str = "vajah-audio"
+    audio_s3_endpoint_url: str = ""
+    audio_s3_region: str = "ap-south-1"
+
+    redis_url: str = ""
+    api_rate_limit_per_minute: int = 0  # 0 disables global rate limit; set e.g. 120 in production
+    notify_webhook_url: str = ""
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_username: str = ""
+    smtp_password: str = ""
+    smtp_from_email: str = "noreply@vajah.local"
 
 
 settings = Settings()
