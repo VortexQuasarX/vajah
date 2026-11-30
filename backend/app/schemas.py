@@ -93,6 +93,7 @@ class CaseOut(BaseModel):
     death_over_one_year: bool
     readback_summary_hi: Optional[str]
     readback_confirmed: bool
+    shared_with_username: Optional[str] = None
     created_at: datetime
     who_answers: List[WhoAnswerOut] = []
     turns: List[InterviewTurnOut] = []
@@ -308,3 +309,7 @@ class CauseSignatureOut(BaseModel):
     amendment_reason: Optional[str] = None
     signed_by_name: str
     signed_at: datetime
+
+
+class CaseShareRequest(BaseModel):
+    username: str = Field(..., min_length=1, max_length=128)

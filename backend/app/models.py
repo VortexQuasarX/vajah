@@ -13,6 +13,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import relationship
 
+from app.crypto import EncryptedText
 from app.database import Base
 
 
@@ -44,6 +45,7 @@ class Case(Base):
 
     id = Column(String, primary_key=True, default=_uuid)
     created_by = Column(String, ForeignKey("users.id"), nullable=False)
+    shared_with_user_id = Column(String, ForeignKey("users.id"), nullable=True, index=True)
     entry_mode = Column(String, nullable=False, default="asha")  # 'asha' | 'family'
     language_code = Column(String, nullable=False, default="ta-IN")  # 'ta-IN' | 'tanglish' | 'en-IN'
     deceased_name = Column(String, nullable=True)
@@ -62,7 +64,7 @@ class Case(Base):
     status = Column(String, nullable=False, default="in_progress")
     sensitivity_flag = Column(String, nullable=False, default="none")
     death_over_one_year = Column(Boolean, nullable=False, default=False)
-    readback_summary_hi = Column(Text, nullable=True)
+    readback_summary_hi = Column(EncryptedText, nullable=True)
     readback_confirmed = Column(Boolean, nullable=False, default=False)
     created_at = Column(DateTime, default=_utcnow)
     updated_at = Column(DateTime, default=_utcnow, onupdate=_utcnow)
@@ -82,7 +84,7 @@ class InterviewTurn(Base):
     speaker = Column(String, nullable=False)  # 'vajah' | 'family'
     who_question_id = Column(String, nullable=True)
     prompt_text_hi = Column(Text, nullable=True)
-    transcript_text = Column(Text, nullable=True)
+    transcript_text = Column(EncryptedText, nullable=True)
     stt_provider = Column(String, nullable=True)  # 'sarvam' | 'whisper' | 'manual'
     audio_enc_path = Column(String, nullable=True)
     confidence = Column(Float, nullable=True)
@@ -100,7 +102,7 @@ class WhoAnswer(Base):
     case_id = Column(String, ForeignKey("cases.id"), nullable=False, index=True)
     who_question_id = Column(String, nullable=False)
     question_label = Column(String, nullable=False)
-    raw_value = Column(Text, nullable=True)
+    raw_value = Column(EncryptedText, nullable=True)
     normalized_value = Column(String, nullable=True)  # 'Y' | 'N' | 'DK' | duration/text
     confidence = Column(Float, nullable=False, default=0.0)
     followup_count = Column(Integer, nullable=False, default=0)
@@ -118,7 +120,7 @@ class CauseAssessment(Base):
     case_id = Column(String, ForeignKey("cases.id"), unique=True, nullable=False)
     interva_top3_json = Column(Text, nullable=False, default="[]")
     gemini_top3_json = Column(Text, nullable=False, default="[]")
-    evidence_lines_json = Column(Text, nullable=False, default="[]")
+    evidence_lines_json = Column(EncryptedText, nullable=False, default="[]")
     disagreement_flag = Column(Boolean, nullable=False, default=False)
     engine_mode = Column(String, nullable=False, default="fallback")
     gemini_status = Column(String, nullable=False, default="ok")  # ok | no_suggestion | unavailable | skipped
@@ -141,7 +143,7 @@ class BenefitClaim(Base):
     amount_inr = Column(Integer, nullable=False, default=0)
     eligibility_status = Column(String, nullable=False, default="needs_verification")
     eligibility_reason = Column(Text, nullable=True)
-    prefilled_form_json = Column(Text, nullable=False, default="{}")
+    prefilled_form_json = Column(EncryptedText, nullable=False, default="{}")
     required_docs_json = Column(Text, nullable=False, default="[]")
     claim_status = Column(String, nullable=False, default="drafted")  # 'drafted' | 'submitted' | 'paid'
     updated_at = Column(DateTime, default=_utcnow, onupdate=_utcnow)
@@ -185,7 +187,7 @@ class CauseSignature(Base):
     doctor_override_note = Column(Text, nullable=True)
     amendment_reason = Column(Text, nullable=True)
     answers_digest = Column(String, nullable=True)  # sha256 of the WHO answers as the doctor saw them
-    answers_snapshot = Column(Text, nullable=True)  # the same answers, so a change can be examined
+    answers_snapshot = Column(EncryptedText, nullable=True)  # the same answers, so a change can be examined
     signed_by = Column(String, ForeignKey("users.id"), nullable=False)
     signed_at = Column(DateTime, default=_utcnow, nullable=False)
 

@@ -1,9 +1,14 @@
 import re
 import uuid
 from pathlib import Path
-from cryptography.fernet import Fernet
+from typing import Optional
+from cryptography.fernet import Fernet, InvalidToken
+from sqlalchemy import Text
+from sqlalchemy.types import TypeDecorator
 
 from app.config import BACKEND_DIR, settings
+
+_ENC_PREFIX = "enc::"
 
 
 def _get_fernet() -> Fernet:
@@ -17,6 +22,42 @@ def _get_fernet() -> Fernet:
             key = Fernet.generate_key().decode("utf-8")
             key_file.write_text(key, encoding="utf-8")
     return Fernet(key.encode("utf-8"))
+
+
+def encrypt_text(plain: Optional[str]) -> Optional[str]:
+    """Encrypt sensitive text at rest with Fernet (prefixed so legacy rows stay readable)."""
+    if plain is None:
+        return None
+    if plain.startswith(_ENC_PREFIX):
+        return plain
+    token = _get_fernet().encrypt(plain.encode("utf-8")).decode("utf-8")
+    return f"{_ENC_PREFIX}{token}"
+
+
+def decrypt_text(stored: Optional[str]) -> Optional[str]:
+    """Decrypt Fernet-encrypted database text, passing through legacy unencrypted strings."""
+    if stored is None:
+        return None
+    if not stored.startswith(_ENC_PREFIX):
+        return stored
+    token = stored[len(_ENC_PREFIX):].encode("utf-8")
+    try:
+        return _get_fernet().decrypt(token).decode("utf-8")
+    except InvalidToken:
+        return stored
+
+
+class EncryptedText(TypeDecorator):
+    """SQLAlchemy column type that encrypts sensitive text transparently at rest."""
+
+    impl = Text
+    cache_ok = True
+
+    def process_bind_param(self, value, dialect):
+        return encrypt_text(value)
+
+    def process_result_value(self, value, dialect):
+        return decrypt_text(value)
 
 
 def _safe_case_dir(case_id: str) -> Path:

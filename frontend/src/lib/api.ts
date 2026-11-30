@@ -396,6 +396,19 @@ export function eraseCase(caseId: string): Promise<{ case_id: string; erased: bo
   });
 }
 
+export function shareCase(caseId: string, username: string): Promise<CaseItem> {
+  return apiFetch<CaseItem>(`/api/cases/${caseId}/share`, {
+    method: "POST",
+    body: JSON.stringify({ username }),
+  });
+}
+
+export function unshareCase(caseId: string): Promise<CaseItem> {
+  return apiFetch<CaseItem>(`/api/cases/${caseId}/share`, {
+    method: "DELETE",
+  });
+}
+
 export function speakClaimsPrompt(
   text: string,
   languageCode = "ta-IN"

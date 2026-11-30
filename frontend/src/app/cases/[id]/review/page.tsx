@@ -9,6 +9,7 @@ import AudioPlayer from "@/components/AudioPlayer";
 import MicButton from "@/components/MicButton";
 import WhoFieldTracker from "@/components/WhoFieldTracker";
 import InviteDoctorPanel from "@/components/InviteDoctorPanel";
+import HandOffWorkerPanel from "@/components/HandOffWorkerPanel";
 import WithdrawConsentButton from "@/components/WithdrawConsentButton";
 import { useRouter } from "next/navigation";
 import { confirmOrCorrectReadback, fetchReadback, getCase } from "@/lib/api";
@@ -26,6 +27,7 @@ export default function ReadbackReviewPage() {
   const [whoAnswers, setWhoAnswers] = useState<WhoAnswer[]>([]);
   const [busy, setBusy] = useState(false);
   const [signed, setSigned] = useState(false);
+  const [sharedWith, setSharedWith] = useState<string | null>(null);
 
   useEffect(() => {
     const load = async () => {
@@ -34,6 +36,7 @@ export default function ReadbackReviewPage() {
         const [c, res] = await Promise.all([getCase(caseId), fetchReadback(caseId)]);
         setLangCode(c.language_code || "ta-IN");
         setSigned(c.status === "signed");
+        setSharedWith(c.shared_with_username ?? null);
         setSummaryHi(res.summary_hi);
         setAudioB64(res.audio_b64 || null);
         setConfirmed(res.readback_confirmed);
@@ -154,6 +157,8 @@ export default function ReadbackReviewPage() {
             <InviteDoctorPanel caseId={caseId} />
           </>
         )}
+
+        {confirmed && <HandOffWorkerPanel caseId={caseId} initialSharedWith={sharedWith} />}
 
         <WhoFieldTracker answers={whoAnswers} />
 

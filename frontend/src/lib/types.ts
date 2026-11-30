@@ -50,6 +50,7 @@ export interface CaseItem {
   death_over_one_year: boolean;
   readback_summary_hi?: string | null;
   readback_confirmed: boolean;
+  shared_with_username?: string | null;
   created_at: string;
   who_answers: WhoAnswer[];
   turns: InterviewTurn[];

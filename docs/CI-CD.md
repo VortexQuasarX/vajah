@@ -6,8 +6,8 @@ Two GitHub Actions workflows in `.github/workflows/`.
 
 | Workflow | Trigger | What it does |
 |---|---|---|
-| `ci.yml` | every pull request; push to `main` and `sesha` | **backend**: Python 3.12 + uv, `uv sync --frozen`, `pytest -q`. **frontend**: Node 20, `npm ci`, `npm run lint`, `npm run build`, `npx tsc --noEmit`. Superseded runs on the same ref are cancelled. |
-| `docker-publish.yml` | push to `main`; tags `v*.*.*` (never PRs) | Runs `ci.yml` first; only if both jobs pass, builds and pushes the two images to Docker Hub (linux/amd64) with GitHub Actions layer cache. |
+| `ci.yml` | every pull request; push to `main` and `sesha` | **backend**: Python 3.12 + uv, `uv sync --frozen`, `pytest -q`. **frontend**: Node 20, `npm ci`, `npm run lint`, `npm test`, `npm run build`, `npx tsc --noEmit`. Superseded runs on the same ref are cancelled. |
+| `docker-publish.yml` | push to `main`; tags `v*.*.*` (never PRs) | Runs `ci.yml` first; builds each image, scans for fixable `CRITICAL,HIGH` CVEs using Trivy (`aquasecurity/trivy-action`), writes the summary table, and pushes both images to Docker Hub (linux/amd64) with GitHub Actions layer cache. |
 
 Pushes to `main` therefore run the tests once, inside `docker-publish.yml` (not twice).
 
@@ -80,7 +80,7 @@ Backend settings (authoritative list: `backend/app/config.py`): `JWT_SECRET` (32
 ## Limitations
 
 - amd64 only. arm64 would need QEMU emulation, making the Next.js build several times slower; add `linux/arm64` to `platforms` if you need it (e.g. Apple Silicon servers).
-- SQLite: run a single backend replica; back up the `/data` volume.
-- Images are not vulnerability-scanned and not signed.
-- The workflows have not been run on GitHub by the author; first run may need small fixes.
+- Multi-replica scaling requires PostgreSQL (`DATABASE_URL` via bundled `psycopg[binary]`) and shared encrypted media storage; default SQLite remains single-replica unless switched to PostgreSQL.
+- Images are scanned for fixable `CRITICAL,HIGH` CVEs with Trivy (`exit-code: 0` reporting in workflow summaries so upstream base-image advisories do not block publishing), though Cosign image signing is not yet configured.
+- Branch protection on `main` requires the `Backend tests` and `Frontend checks` status checks and blocks force-pushes and branch deletion.
 - Forks' PRs run CI but never see Docker Hub secrets; publishing is skipped for them.

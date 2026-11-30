@@ -12,6 +12,7 @@ from app.models import BenefitClaim, Case, CaseInvite, CauseAssessment, CauseSig
 from app.schemas import (
     CaseCreateRequest,
     CaseOut,
+    CaseShareRequest,
     CaseStatusUpdate,
     CauseAmendRequest,
     CauseCardOut,
@@ -50,6 +51,15 @@ router = APIRouter(prefix="/api/cases", tags=["cases"])
 
 def _serialize_case(case: Case) -> CaseOut:
     turns = sorted(case.turns, key=lambda t: t.turn_index)
+    shared_with_username = None
+    if case.shared_with_user_id:
+        sess = object_session(case)
+        if sess is not None:
+            shared_with_username = (
+                sess.query(User.username)
+                .filter(User.id == case.shared_with_user_id)
+                .scalar()
+            )
     return CaseOut(
         id=case.id,
         entry_mode=case.entry_mode,
@@ -70,6 +80,7 @@ def _serialize_case(case: Case) -> CaseOut:
         death_over_one_year=case.death_over_one_year,
         readback_summary_hi=case.readback_summary_hi,
         readback_confirmed=case.readback_confirmed,
+        shared_with_username=shared_with_username,
         created_at=case.created_at,
         who_answers=[
             WhoAnswerOut(
@@ -161,7 +172,7 @@ def create_case(
 
 @router.get("/{case_id}", response_model=CaseOut)
 def get_case(case_id: str, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
-    case = get_accessible_case(db, case_id, current_user, allow_doctor=True)
+    case = get_accessible_case(db, case_id, current_user, allow_doctor=True, allow_shared=True)
     return _serialize_case(case)
 
 
@@ -421,7 +432,7 @@ def get_cause_card(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    get_accessible_case(db, case_id, current_user, allow_doctor=True)
+    get_accessible_case(db, case_id, current_user, allow_doctor=True, allow_shared=True)
     ca = db.query(CauseAssessment).filter(CauseAssessment.case_id == case_id).first()
     if not ca:
         raise HTTPException(status_code=404, detail="Cause assessment not computed yet")
@@ -615,7 +626,7 @@ def get_cause_history(
     current_user: User = Depends(get_current_user),
 ):
     """Every signature and amendment, oldest first."""
-    case = get_accessible_case(db, case_id, current_user, allow_doctor=True)
+    case = get_accessible_case(db, case_id, current_user, allow_doctor=True, allow_shared=True)
     ca = db.query(CauseAssessment).filter(CauseAssessment.case_id == case.id).first()
     rows = (
         db.query(CauseSignature)
@@ -650,3 +661,45 @@ def get_cause_history(
             )
         )
     return out
+
+
+@router.post("/{case_id}/share", response_model=CaseOut)
+def share_case_with_helper(
+    case_id: str,
+    req: CaseShareRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Owner hands off a case to a family helper or ASHA health worker (non-doctor)."""
+    case = get_accessible_case(db, case_id, current_user, allow_doctor=False, allow_shared=False)
+    ensure_consent_active(case)
+
+    username = req.username.strip()
+    target = db.query(User).filter(User.username == username).first()
+    if not target:
+        raise HTTPException(status_code=404, detail="Target user not found")
+    if target.id == case.created_by:
+        raise HTTPException(status_code=400, detail="Case is already owned by this user")
+    if target.role == "doctor":
+        raise HTTPException(status_code=400, detail="Use doctor invite to assign a doctor")
+    if not getattr(target, "active", True):
+        raise HTTPException(status_code=400, detail="Target user account is inactive")
+
+    case.shared_with_user_id = target.id
+    db.commit()
+    db.refresh(case)
+    return _serialize_case(case)
+
+
+@router.delete("/{case_id}/share", response_model=CaseOut)
+def revoke_case_share(
+    case_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Owner revokes health-worker / family helper handoff access."""
+    case = get_accessible_case(db, case_id, current_user, allow_doctor=False, allow_shared=False)
+    case.shared_with_user_id = None
+    db.commit()
+    db.refresh(case)
+    return _serialize_case(case)

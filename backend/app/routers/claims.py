@@ -39,7 +39,7 @@ def list_claims(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    get_accessible_case(db, case_id, current_user, allow_doctor=True)
+    get_accessible_case(db, case_id, current_user, allow_doctor=True, allow_shared=True)
     rows = db.query(BenefitClaim).filter(BenefitClaim.case_id == case_id).all()
     return [_serialize_claim(r) for r in rows]
 
@@ -92,7 +92,7 @@ def assess_claims(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    case = get_accessible_case(db, case_id, current_user, allow_doctor=False)
+    case = get_accessible_case(db, case_id, current_user, allow_doctor=False, allow_shared=True)
     ensure_consent_active(case)
     return _upsert_claims(db, case, body)
 
@@ -105,7 +105,7 @@ async def assess_claims_by_voice(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    case = get_accessible_case(db, case_id, current_user, allow_doctor=False)
+    case = get_accessible_case(db, case_id, current_user, allow_doctor=False, allow_shared=True)
     ensure_consent_active(case)
 
     transcript = (text_input or "").strip()
@@ -183,7 +183,7 @@ def update_claim(
     row = db.query(BenefitClaim).filter(BenefitClaim.id == claim_id).first()
     if not row:
         raise HTTPException(status_code=404, detail="Claim not found")
-    get_accessible_case(db, row.case_id, current_user, allow_doctor=False)
+    get_accessible_case(db, row.case_id, current_user, allow_doctor=False, allow_shared=True)
 
     if body.claim_status is not None:
         row.claim_status = body.claim_status

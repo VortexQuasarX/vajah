@@ -44,12 +44,12 @@ of the same diagrams. If you change a diagram, re-export it (File → Export as 
 ## Checking everything
 
 ```bash
-cd backend && uv run pytest -q                       # 151 tests across 14 test files
+cd backend && uv run pytest -q                       # 153 tests across 14 test files
 cd frontend && npm run lint && npm test && npm run build && npx tsc --noEmit
 scripts/release.sh                                   # all of the above, then builds both Docker images (no upload)
 ```
 
-The backend tests cover the rules above, and Vitest covers the frontend benefits eligibility and voice-reply logic (`frontend/src/lib/__tests__/benefitsLogic.test.ts`). Full browser UI journeys (sign-in, silent token refresh, consent flow, offline queue, doctor screens) remain verified via manual runs rather than a headless Playwright suite in the repository.
+The backend tests cover the rules above (including `EncryptedText` at-rest DB encryption and Family ↔ Health Worker case handoff), and Vitest covers 11 unit/component tests across benefits eligibility & voice-reply parsing (`benefitsLogic.test.ts`), token refresh & share API helpers (`api.test.ts`), and React UI components (`components.test.tsx`). End-to-end multi-page Playwright browser automation is not in the repository.
 
 ## Known limitations (also listed on each page)
 
